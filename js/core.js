@@ -8,6 +8,33 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 const uid = (p = 'id') => `${p}_${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-4)}`;
+/* ---------- Moving media (GIF, MP4): draw it, and keep it playing through redraws ---------- */
+const Media = {
+  isVideo: (type) => /^video\//.test(type || ''),
+  /** An <img> or a silent looping <video>. data-src lets keep() find it again after a redraw. */
+  tag(url, type, cls = '', alt = '') {
+    const c = cls ? ` class="${cls}"` : '';
+    return this.isVideo(type)
+      ? `<video${c} src="${url}" data-src="${url}" muted autoplay loop playsinline preload="auto" disablepictureinpicture disableremoteplayback aria-label="${esc(alt)}"></video>`
+      : `<img${c} src="${url}" data-src="${url}" alt="${esc(alt)}" decoding="async" draggable="false">`;
+  },
+  /** Runs render(), then puts back the same playing elements, so a GIF or video never restarts or flashes. */
+  keep(root, render) {
+    const old = new Map();
+    root.querySelectorAll('img[data-src], video[data-src]').forEach((el) => {
+      const k = el.tagName + el.dataset.src;
+      if (!old.has(k)) old.set(k, []);
+      old.get(k).push(el);
+    });
+    render();
+    root.querySelectorAll('img[data-src], video[data-src]').forEach((el) => {
+      const list = old.get(el.tagName + el.dataset.src);
+      const prev = list && list.shift();
+      if (prev) { prev.className = el.className; el.replaceWith(prev); }
+    });
+    root.querySelectorAll('video[data-src]').forEach((v) => { v.muted = true; if (v.paused) v.play().catch(() => {}); });
+  },
+};
 const debounce = (fn, ms) => { let t; const d = (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; d.cancel = () => clearTimeout(t); return d; };
 const isTyping = (e) => { const t = e.target; return !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)); };
 const fmtBytes = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);

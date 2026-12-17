@@ -147,7 +147,7 @@ const PreviewView = (() => {
           <span class="pv-empty-ic">${icon('upload', 24)}</span>
           <span class="pv-empty-t">${campaign().ab ? `Upload version ${shown}` : 'Upload design'}</span>
           <span class="pv-empty-s">Click to add a file, or drag it here</span>
-          <span class="pv-empty-f">PNG, JPG, GIF, WebP, SVG or HTML</span>
+          <span class="pv-empty-f">PNG, JPG, GIF, WebP, SVG, MP4 or HTML</span>
         </button>
         <button type="button" class="link-btn pv-empty-alt" data-source>Preview the copy draft instead</button>
       </div>`);

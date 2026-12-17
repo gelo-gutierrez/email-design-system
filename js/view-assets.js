@@ -20,6 +20,7 @@ const AssetsView = (() => {
   function thumb(a, cls = '') {
     const u = Files.url(a.id);
     if (/^image\//.test(a.type) && u) return `<img class="${cls}" src="${u}" alt="${esc(a.name)}" loading="lazy" draggable="false">`;
+    if (Media.isVideo(a.type) && u) return Media.tag(u, a.type, cls, a.name);
     return `<span class="as-doc">${icon(/html/.test(a.type) ? 'code' : 'file', 28)}<span>${esc(fileKind(a))}</span></span>`;
   }
 
@@ -78,7 +79,7 @@ const AssetsView = (() => {
       const u = Files.url(a.id);
       content.innerHTML = `
         <div class="lb-view">
-          <div class="lb-scroll">${/^image\//.test(a.type) && u ? `<img src="${u}" alt="${esc(a.name)}">` : /html/.test(a.type) ? '<iframe class="lb-frame" sandbox="allow-same-origin" title="HTML preview"></iframe>' : thumb(a)}</div>
+          <div class="lb-scroll">${/^(image|video)\//.test(a.type) && u ? Media.tag(u, a.type, '', a.name) : /html/.test(a.type) ? '<iframe class="lb-frame" sandbox="allow-same-origin" title="HTML preview"></iframe>' : thumb(a)}</div>
           ${list.length > 1 ? `<button type="button" class="lb-nav prev" data-step="-1" aria-label="Previous file">${icon('chevronLeft', 20)}</button><button type="button" class="lb-nav next" data-step="1" aria-label="Next file">${icon('chevronRight', 20)}</button>` : ''}
         </div>
         <aside class="lb-side">

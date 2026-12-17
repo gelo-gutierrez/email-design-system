@@ -106,7 +106,7 @@ const Gmail = (() => {
     const src = ctx.source || { kind: 'copy' };
     const inv = ctx.dark && ctx.surface !== 'desktop';
     if (src.kind === 'html') return `<div class="gm-email"><iframe class="gm-frame" title="Email content" sandbox="allow-same-origin" scrolling="no" data-inv="${inv ? 1 : 0}"></iframe></div>`;
-    if (src.kind === 'images') return `<div class="gm-email${inv ? ' inv' : ''}"><div class="em-imgs">${src.urls.map((u) => `<img src="${u}" alt="" draggable="false">`).join('')}</div></div>`;
+    if (src.kind === 'images') return `<div class="gm-email${inv ? ' inv' : ''}"><div class="em-imgs">${(src.items || src.urls.map((url) => ({ url }))).map((m) => Media.tag(m.url, m.type)).join('')}</div></div>`;
     return `<div class="gm-email${inv ? ' inv' : ''}">${copyTemplate(ctx.campaign, ctx.brand)}</div>`;
   }
   function fillerBody(r) {
@@ -357,7 +357,7 @@ const Gmail = (() => {
       render(keepScroll = true) {
         if (keepScroll) saveScroll();
         const focused = document.activeElement && host.contains(document.activeElement) && document.activeElement.matches('[data-q]');
-        host.innerHTML = tpl();
+        Media.keep(host, () => { host.innerHTML = tpl(); });
         wireFrames(host, ctx);
         restoreScroll();
         if (focused) { const q = host.querySelector('[data-q]'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
@@ -373,7 +373,7 @@ const Gmail = (() => {
           const root = host.firstElementChild;
           if (view === 'message') {
             const page = root.querySelector('.gm-m-msg');
-            page.innerHTML = phoneMsgPage(ctx, st);
+            Media.keep(page, () => { page.innerHTML = phoneMsgPage(ctx, st); });
             wireFrames(host, ctx);
           }
           root.classList.toggle('show-msg', view === 'message');

@@ -259,7 +259,7 @@ const Search = (() => {
   function assetItem(a, toks) {
     const c = Store.campaign(a.campaignId);
     const u = Files.url(a.id);
-    const th = /^image\//.test(a.type) && u ? `<img src="${esc(u)}" alt="">` : icon(/html/.test(a.type) ? 'code' : 'file', 16);
+    const th = /^image\//.test(a.type) && u ? `<img src="${esc(u)}" alt="">` : Media.isVideo(a.type) && u ? Media.tag(esc(u), a.type) : icon(/html/.test(a.type) ? 'code' : 'file', 16);
     return {
       html: `<span class="spot-ic thumb">${th}</span><span class="spot-t"><span class="spot-n">${mark(a.name, toks)}</span><span class="spot-s">${esc(fileKind(a))} · ${esc(c.title || 'Untitled')} · ${esc(Dates.short(c.sendDate))}${brandNote(a.brandId)}</span></span>`,
       go: () => { inBrand(a.brandId); AssetsView.show(a.id); },

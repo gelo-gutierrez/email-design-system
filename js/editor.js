@@ -31,8 +31,9 @@ const Editor = {
       const list = Store.versionAssets(Store.campaign(c.id), v || 'A');
       if (!list.length) return '';
       return list.map((a) => `<div class="ed-file" data-aid="${a.id}">
-        <span class="ed-thumb">${/^image\//.test(a.type) && Files.url(a.id) ? `<img src="${Files.url(a.id)}" alt="">` : icon(/html/.test(a.type) ? 'code' : 'file', 18)}</span>
-        <span class="ed-file-meta"><span class="ed-file-name">${esc(a.name)}</span><span class="ed-file-sub">${esc(fileKind(a))} · ${fmtBytes(a.size)}${a.width ? ` · ${a.width}×${a.height}` : ''}</span></span>
+        <button type="button" class="ed-grip" data-grip aria-label="Move ${esc(fileName(a))}. Drag, or use the arrow keys." title="Drag to reorder">${icon('grip', 16)}</button>
+        <span class="ed-thumb">${/^(image|video)\//.test(a.type) && Files.url(a.id) ? Media.tag(Files.url(a.id), a.type) : icon(/html/.test(a.type) ? 'code' : 'file', 18)}</span>
+        <span class="ed-file-meta"><span class="ed-file-name" title="${esc(fileName(a))}">${esc(fileName(a))}</span><span class="ed-file-sub">${esc(fileKind(a))} · ${fmtBytes(a.size)}${a.width ? ` · ${a.width}×${a.height}` : ''}</span></span>
         <button type="button" class="icon-btn sm" data-dl="${a.id}" aria-label="Download ${esc(a.name)}" title="Download original">${icon('download', 15)}</button>
         <button type="button" class="icon-btn sm" data-rm="${a.id}" aria-label="Remove ${esc(a.name)}" title="Remove">${icon('x', 15)}</button>
       </div>`).join('');
@@ -52,7 +53,7 @@ const Editor = {
         </div>`;
       }).join('');
     };
-    const dropHTML = (v) => `<button type="button" class="ed-drop" data-drop${v ? ` data-variant="${v}"` : ''}>${icon('upload', 20)}<span><b>${v ? `Upload version ${v}` : 'Upload design'}</b><span>Drop files here or click to browse. PNG, JPG, GIF, SVG or HTML.</span></span></button>`;
+    const dropHTML = (v) => `<button type="button" class="ed-drop" data-drop${v ? ` data-variant="${v}"` : ''}>${icon('upload', 20)}<span><b>${v ? `Upload version ${v}` : 'Upload design'}</b><span>Drop files here or click to browse. PNG, JPG, GIF, SVG, MP4 or HTML.</span></span></button>`;
     const verHead = (v, hint) => `<div class="ed-ver-h"><span class="ab-chip">${v}</span>Version ${v}${hint ? `<span class="fld-sub">${hint}</span>` : ''}</div>`;
     const designHTML = () => (c.ab ? ['A', 'B'].map((v) => `
         <div class="ed-ver">
@@ -174,11 +175,30 @@ const Editor = {
       if (o.onChange) o.onChange('assets', cc);
     });
     const refreshFiles = () => {
-      el.querySelectorAll('[data-files]').forEach((box) => { box.innerHTML = filesHTML(box.dataset.files); });
+      el.querySelectorAll('[data-files]').forEach((box) => { Media.keep(box, () => { box.innerHTML = filesHTML(box.dataset.files); }); });
       const refs = el.querySelector('.ed-refs');
       if (refs) { const add = refs.querySelector('[data-ref-add]'); refs.innerHTML = refsHTML(); refs.append(add); refs.classList.toggle('has', !!(saved() && Store.refs(c.id).length)); }
     };
-    const unsub = Store.sub((topic) => { if (topic === 'assets') { refreshFiles(); if (o.onChange) o.onChange('assets', c); } });
+    // Reorder design files: drag the grip, or focus it and press the arrow keys.
+    let quiet = false;
+    const saveOrder = (ids) => { quiet = true; Store.reorderAssets(ids); quiet = false; }; // the store update refreshes the preview
+    el.addEventListener('pointerdown', (e) => {
+      const g = e.target.closest('[data-grip]');
+      if (!g || e.button !== 0) return;
+      Sortable.start(e, g.closest('.ed-file'), saveOrder);
+    });
+    el.addEventListener('keydown', (e) => {
+      const g = e.target.closest('[data-grip]');
+      if (!g || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+      e.preventDefault();
+      const row = g.closest('.ed-file'), box = row.parentElement;
+      const sib = e.key === 'ArrowUp' ? row.previousElementSibling : row.nextElementSibling;
+      if (!sib) return;
+      box.insertBefore(row, e.key === 'ArrowUp' ? sib : sib.nextSibling);
+      g.focus();
+      saveOrder(Array.from(box.children).map((r) => r.dataset.aid));
+    });
+    const unsub = Store.sub((topic) => { if (topic === 'assets') { if (!quiet) refreshFiles(); if (o.onChange) o.onChange('assets', c); } });
     return { el, refreshFiles, get campaign() { return c; }, destroy() { unsub(); el.remove(); } };
   },
 };
@@ -272,9 +292,103 @@ const RefViewer = {
   },
 };
 
+/** A file's name as people wrote it (some arrive URL-encoded, like "%E2%80%99"). */
+function fileName(a) {
+  const n = String((a && a.name) || 'File');
+  try { return /%[0-9a-f]{2}/i.test(n) ? decodeURIComponent(n) : n; } catch (e) { return n; }
+}
+
+/* ---------- Drag to reorder: the row follows the pointer 1:1, the others slide out of its way ---------- */
+const Sortable = {
+  scroller(el) {
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      const o = getComputedStyle(p).overflowY;
+      if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p;
+    }
+    return null;
+  },
+  /** Starts a drag from a grip's pointerdown. onDrop(ids in the new order) runs once the row has settled. */
+  start(e, row, onDrop) {
+    const box = row.parentElement;
+    const rows = Array.from(box.children);
+    if (rows.length < 2) return;
+    e.preventDefault();
+    const from = rows.indexOf(row);
+    const rects = rows.map((r) => r.getBoundingClientRect());
+    const gap = rects[1].top - rects[0].bottom;
+    const step = rects[from].height + gap;
+    const sc = this.scroller(box);
+    const s0 = sc ? sc.scrollTop : 0;
+    const y0 = e.clientY;
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let y = y0, to = from, raf = 0;
+    const grip = e.target.closest('[data-grip]') || row;
+    try { grip.setPointerCapture(e.pointerId); } catch (err) { /* fine */ }
+    box.classList.add('sorting');
+    row.classList.add('lifted');
+    document.body.classList.add('is-sorting');
+    const rubber = (x, lim) => (x * lim * 0.55) / (lim + 0.55 * Math.abs(x)); // soft edge past the first/last slot
+    const layout = () => {
+      const dy = y - y0 + (sc ? sc.scrollTop - s0 : 0);
+      const lo = rects[0].top - rects[from].top, hi = rects[rows.length - 1].bottom - rects[from].bottom;
+      const d = dy < lo ? lo + rubber(dy - lo, 120) : dy > hi ? hi + rubber(dy - hi, 120) : dy;
+      row.style.transform = `translateY(${d}px)`;
+      const mid = rects[from].top + rects[from].height / 2 + d;
+      to = from;
+      rows.forEach((r, i) => {
+        const m = rects[i].top + rects[i].height / 2;
+        if (i < from && mid < m) to = Math.min(to, i);
+        if (i > from && mid > m) to = Math.max(to, i);
+      });
+      rows.forEach((r, i) => {
+        if (i === from) return;
+        const shift = from < to && i > from && i <= to ? -step : from > to && i < from && i >= to ? step : 0;
+        r.style.transform = shift ? `translateY(${shift}px)` : '';
+      });
+    };
+    // Near the top or bottom of the scrolling panel, keep scrolling so any slot is reachable.
+    const tick = () => {
+      if (sc) {
+        const r = sc.getBoundingClientRect(), edge = 64;
+        const v = y < r.top + edge ? -Math.min(18, (r.top + edge - y) / 3) : y > r.bottom - edge ? Math.min(18, (y - (r.bottom - edge)) / 3) : 0;
+        if (v) { sc.scrollTop += v; layout(); }
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    const move = (ev) => { y = ev.clientY; layout(); };
+    const up = () => {
+      cancelAnimationFrame(raf);
+      grip.removeEventListener('pointermove', move);
+      grip.removeEventListener('pointerup', up);
+      grip.removeEventListener('pointercancel', up);
+      document.body.classList.remove('is-sorting');
+      const off = to > from ? rects[to].bottom - rects[from].bottom : to < from ? rects[to].top - rects[from].top : 0;
+      row.classList.add('settling');
+      row.style.transform = `translateY(${off}px)`;
+      const finish = () => {
+        box.classList.add('no-anim');
+        rows.forEach((r) => { r.style.transform = ''; });
+        row.classList.remove('lifted', 'settling');
+        if (to !== from) box.insertBefore(row, to > from ? rows[to].nextSibling : rows[to]);
+        void box.offsetHeight;
+        box.classList.remove('sorting', 'no-anim');
+        if (to !== from) onDrop(Array.from(box.children).map((r) => r.dataset.aid));
+      };
+      if (calm) finish(); else setTimeout(finish, 320);
+    };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', up);
+    grip.addEventListener('pointercancel', up);
+    layout();
+  },
+};
+
 function fileKind(a) {
   if (/svg/.test(a.type)) return 'SVG';
   if (/html/.test(a.type)) return 'HTML';
+  if (/quicktime/.test(a.type)) return 'MOV';
+  if (/^video\//.test(a.type)) return (/video\/(\w+)/.exec(a.type)[1] || 'Video').toUpperCase();
   const m = /image\/(\w+)/.exec(a.type);
   return m ? m[1].toUpperCase().replace('JPEG', 'JPG') : 'File';
 }
@@ -398,7 +512,7 @@ const CampaignModal = {
               <span class="pv-empty-ic">${icon('upload', 24)}</span>
               <span class="pv-empty-t">${ab ? `Upload version ${ab}` : 'Upload design'}</span>
               <span class="pv-empty-s">Click to add a file, or drag it here</span>
-              <span class="pv-empty-f">PNG, JPG, GIF, WebP, SVG or HTML</span>
+              <span class="pv-empty-f">PNG, JPG, GIF, WebP, SVG, MP4 or HTML</span>
             </button>
             <button type="button" class="link-btn pv-empty-alt" data-copydraft>Preview the copy draft instead</button>
           </div>`);
@@ -507,7 +621,7 @@ const UploadDialog = {
       <label class="fld"><span class="fld-top"><span class="fld-label">Campaign</span></span>
         <span class="select-wrap"><select class="select" data-c>${list.map((c) => `<option value="${c.id}"${c.id === sel ? ' selected' : ''}>${esc(Dates.short(c.sendDate))} · ${esc(c.title || 'Untitled')}</option>`).join('')}</select>${icon('chevronUpDown', 14)}</span>
       </label>
-      <button type="button" class="upd-drop" data-drop>${icon('upload', 26)}<b>Drop files to upload</b><span>or click to browse · PNG, JPG, GIF, SVG, HTML</span></button>
+      <button type="button" class="upd-drop" data-drop>${icon('upload', 26)}<b>Drop files to upload</b><span>or click to browse · PNG, JPG, GIF, SVG, MP4, HTML</span></button>
       <p class="upd-note">Files are saved to Assets under the campaign’s send date, and appear in Preview right away.</p>
     </div>`);
     const m = Modal.open({ content, className: 'upload', label: 'Upload design' });

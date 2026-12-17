@@ -122,3 +122,11 @@ instead of failing silently.
   remember the version they were pinned on.
 - Top strip banner is marked Optional. Campaign panel header fixed on phones; the sign-in
   link dialog no longer overflows.
+
+## v31: reorder design files, moving GIFs and videos (Dec 17)
+
+- Design files have a grip: drag to reorder (or focus the grip and press ↑/↓). The order is
+  each asset's `order` and is what every preview shows, top to bottom.
+- MP4, MOV and WebM designs upload like images (50 MB per file, the `designs` bucket limit) and
+  play muted, looping, inline in every preview. `Media.keep()` (core.js) keeps the same playing
+  <img>/<video> elements through redraws, so typing or switching never restarts a GIF or video.
