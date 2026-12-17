@@ -1,0 +1,83 @@
+# Proof: how it's set up
+
+**Live at:** https://email-design-system-app.vercel.app
+(The old address, proof-email-review.vercel.app, forwards here, so earlier links still work.)
+
+## What runs where
+- **Vercel** (project `test-design`) serves the page. `/js` and `/css` are passed through
+  to the public `site` folder in Supabase Storage (see `vercel.json`, currently version `v24`).
+- **Supabase** (project "Email Marketing System") holds the data, sign-in, uploaded designs
+  (private `designs` folder), live updates, and the `proof` function that makes invite and
+  sign-in links. Database rules: `supabase/schema.sql`. Function code: `supabase/functions/proof`.
+- The website contains only Supabase's *publishable* key, which is public by design. What each
+  person sees is enforced by the database rules: only people added through Proof get in, and a
+  brand's campaigns, files and comments are visible only to that brand's team.
+
+## Getting people in
+- **Invite:** Account Settings → pick a brand → **Team** → type their email → **Invite**. Proof creates their
+  account, puts them on that brand's team and emails them ("[you] invited you to [brand] on Proof").
+  **Accept invite** in the email opens a "Join [brand]" page where they add their name and role, then lands
+  them in that brand. It works once, for 24 hours. People who already have an account get "[you] added you to
+  [brand] on Proof" and accept with one click.
+- **Brands are the owner's.** Only the owner can add or delete brands.
+  Teammates see only the brands they're invited to and can't join others on their own. Brand admins can invite
+  people to their brand.
+- **On the Team list**, people who haven't accepted yet show their email and "Invite sent · hasn't joined yet",
+  with a **Resend** button.
+- **If an email can't be sent** (Gmail limit, password changed), Proof says so and shows a copy-and-send link
+  that works for 7 days.
+- **Emails are sent** through the owner's Gmail account (sender name "Proof") using a Google app
+  password: Supabase → Authentication → Emails → SMTP Settings. Gmail allows about 500 a day; Supabase is set
+  to 30 an hour. If you change your Google password or delete the app password, make a new app password and
+  paste it there. Email wording: Authentication → Emails → Templates ("Invite user", "Magic link or OTP").
+- **New device or phone:** Account Settings → Profile → **Sign in on another device** (QR + link).
+- **Teammate locked out:** a brand admin can make them a fresh sign-in link from the Team list, or invite them again.
+- Manage people from Proof, not Supabase → Authentication → Users: deleting someone there cancels their links
+  and removes them from their teams.
+
+## Optional
+- **Supabase ↔ Vercel:** Supabase Authentication → URL Configuration has Site URL
+  `https://email-design-system-app.vercel.app` and the same address under Redirect URLs (set Dec 16).
+  Keep these in step with the site address. Don't delete people under Authentication → Users:
+  it cancels their links and removes them from their teams.
+- **Your own domain:** buy or connect one in Vercel → test-design → Settings → Domains.
+
+## Invite emails and speed (v21)
+
+- **Emails** (Supabase › Authentication › Emails), kept deliberately short:
+  - *Invite user* (people new to Proof): subject "Join {brand} on Proof", heading "Join {brand}",
+    one line "{inviter} invited you to the {brand} team on Proof.", an **Accept invite** button and
+    "This link works once, for 24 hours."
+  - *Magic link* (people who already have an account): the same email when they were invited to a
+    brand; a plain "Open Proof" sign-in email otherwise.
+- **Why "Sending…" could hang before:** Supabase's sign-in library can lock up while it renews the
+  sign-in token in a tab left open for a long time, and every request waited on it. Since v21 that
+  library only signs people in. Proof reads the token from the browser itself, renews it in the
+  background (with a 10-second limit), and every invite gives up after 20 seconds with a clear
+  message instead of spinning.
+- **Speed:** the server looks everything up at once. It answers in about 0.2 s when warm and wakes up
+  as soon as you click into the invite field, so most of the wait is Gmail delivering the email,
+  usually a few seconds.
+
+## Always invite from Proof, not from Supabase (v22)
+
+Supabase's own **Authentication › Users › Invite user** button only creates a login. It doesn't
+know about brands, so the person accepts and lands on "You're not on a team yet". Invite from
+**Proof › Account Settings › Team** instead: that adds them to the brand and emails the brand's link.
+
+Safety net: anyone who has an account but no team shows up for the owner at the bottom of each
+brand's Team list ("Signed up, not on a team yet") with an **Add** button. One click puts them on
+that brand and emails them a link to join.
+
+## Invite button fix (v24)
+
+From v20 to v22 the Invite, Add and Resend buttons sent nothing: a newer `Cloud.invite` value (the
+invite a teammate signed in from) had the same name as the send-invite function and replaced it.
+That value is now `Cloud.pendingInvite`, and `Cloud.invite` always returns an answer or an error
+instead of failing silently.
+
+## v24: logo, downloads, top bar search, public phone previews
+- **Logo**: `icons/` holds the Proof mark (`proof-1080.png`, `proof.svg`, favicons, `apple-touch-icon.png`, 192/512 app icons) and `manifest.webmanifest` lets phones add Proof to the Home Screen. Icons are served from storage (`site/v24/icons/`) through the rewrites in `vercel.json`. The manifest opens Proof in the browser, so sign-in keeps working from the Home Screen.
+- **Download original**: the download button on each file (campaign editor, Assets grid, file viewer) saves the uploaded file byte for byte, with no resizing or re-encoding.
+- **Top bar**: Search and Notifications live in the top bar. Press `/` (or ⌘K / Ctrl+K) anywhere to search campaigns (title, subject, copy, status, send date), files, comments, people, brands and pages. Every typed word must match. Dates such as "dec 19" or "12/19" put that day's campaigns first, and typos are forgiven only when nothing matches exactly. The Preview, To-Do and Assets search boxes use the same engine (`js/search.js`).
+- **Phone QR is public**: the QR code under Preview › On phone opens `#/v/<token>`, a view-only Gmail preview that anyone can open without a Proof account. There is one link per campaign, stored in `public.shares`, which only the server function can read. It always shows the latest copy and design and checks for changes every 6 seconds. "Turn off and make a new link" stops the old code immediately. Server actions: `share` (team members only) and `view` (public; returns only the email's copy, brand details and signed file links).

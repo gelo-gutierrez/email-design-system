@@ -1,0 +1,19 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/js/:file", "destination": "https://lmdwslhjpxvhdccfzvcx.supabase.co/storage/v1/object/public/site/v24/js/:file" },
+    { "source": "/css/:file", "destination": "https://lmdwslhjpxvhdccfzvcx.supabase.co/storage/v1/object/public/site/v24/css/:file" },
+    { "source": "/icons/:file", "destination": "https://lmdwslhjpxvhdccfzvcx.supabase.co/storage/v1/object/public/site/v24/icons/:file" },
+    { "source": "/favicon.ico", "destination": "https://lmdwslhjpxvhdccfzvcx.supabase.co/storage/v1/object/public/site/v24/icons/favicon.ico" }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "X-Frame-Options", "value": "DENY" }
+      ]
+    }
+  ]
+}

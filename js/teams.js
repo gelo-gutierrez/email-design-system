@@ -1,0 +1,406 @@
+'use strict';
+/* ==========================================================================
+   People: sign-in, welcome + team picker, joining teams, notifications,
+   who's online, and the phone view.
+   ========================================================================== */
+
+/* ---------- Sign in (email link, no password) ---------- */
+const SignIn = {
+  show(o = {}) {
+    const app = $('#app');
+    app.className = 'app app-gate';
+    app.removeAttribute('aria-busy');
+    const draw = (sentTo) => {
+      app.innerHTML = `<main class="gate">
+        <div class="gate-card">
+          <div class="gate-mark logo" aria-hidden="true">${proofMark(56)}</div>
+          ${sentTo ? `
+            <h1>Check your email</h1>
+            <p>We sent a sign-in link to <b>${esc(sentTo)}</b>. Open it on this device to get into Proof.</p>
+            <button type="button" class="btn btn-secondary gate-btn" data-again>Use a different email</button>` : `
+            <h1>Sign in to Proof</h1>
+            ${Cloud.emailSignIn ? `<p>New here? Open the invite link your teammate sent you. Already on a team? We’ll email you a sign-in link.</p>
+            <form class="gate-form" novalidate>
+              <label class="sr-only" for="gate-email">Email</label>
+              <input class="input" id="gate-email" type="email" autocomplete="email" placeholder="you@studio.com" required>
+              <p class="gate-err" role="alert" ${o.error ? '' : 'hidden'}>${esc(o.error || '')}</p>
+              <button type="submit" class="btn btn-primary gate-btn">Email me a sign-in link</button>
+            </form>` : `<p>Proof signs you in with a private link, no password.</p>
+            ${o.error ? `<p class="gate-err" role="alert">${esc(o.error)}</p>` : ''}
+            <ul class="gate-steps">
+              <li>${icon('envelope', 17)}<span><b>New to the team?</b> Open the invite link a brand admin sent you.</span></li>
+              <li>${icon('phone', 17)}<span><b>Already in on another device?</b> There, go to Account Settings › Sign in on another device and scan the code.</span></li>
+              <li>${icon('users', 17)}<span><b>Lost your link?</b> Ask a brand admin. They can make you a new one from Account Settings › Team.</span></li>
+            </ul>`}`}
+        </div>
+        <p class="gate-foot">Proof · Email design review</p>
+      </main>`;
+      const again = app.querySelector('[data-again]');
+      if (again) again.onclick = () => draw();
+      const form = app.querySelector('form');
+      if (!form) return;
+      const input = form.querySelector('input');
+      const err = form.querySelector('.gate-err');
+      if (!o.error) requestAnimationFrame(() => input.focus());
+      o = {};
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const email = input.value.trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { err.textContent = 'Enter a valid email address.'; err.hidden = false; input.focus(); return; }
+        const btn = form.querySelector('button');
+        btn.disabled = true; btn.textContent = 'Sending…';
+        const problem = await Cloud.sendLink(email);
+        if (problem) { err.textContent = problem; err.hidden = false; btn.disabled = false; btn.textContent = 'Email me a sign-in link'; return; }
+        draw(email);
+      });
+    };
+    draw();
+  },
+  notInvited() {
+    const app = $('#app');
+    app.className = 'app app-gate';
+    app.removeAttribute('aria-busy');
+    app.innerHTML = `<main class="gate"><div class="gate-card"><div class="gate-mark" aria-hidden="true">${icon('lock', 22)}</div><h1>You’re not on a team yet</h1><p>You’re signed in as <b>${esc(Cloud.email)}</b>, but you’re not on a brand’s team yet. Ask the person who invited you to add you in Proof (Account Settings › Team). Then reload this page.</p><button type="button" class="btn btn-primary gate-btn" data-reload>Reload</button><button type="button" class="btn btn-secondary gate-btn" data-out>Sign out</button></div></main>`;
+    app.querySelector('[data-out]').onclick = () => Cloud.signOut();
+    app.querySelector('[data-reload]').onclick = () => location.reload();
+  },
+  fatal(message) {
+    const app = $('#app');
+    app.className = 'app app-gate';
+    app.removeAttribute('aria-busy');
+    app.innerHTML = `<main class="gate"><div class="gate-card"><div class="gate-mark warn" aria-hidden="true">${icon('x', 22)}</div><h1>Proof can’t start</h1><p>${esc(message)}</p><button type="button" class="btn btn-secondary gate-btn" onclick="location.reload()">Try again</button></div></main>`;
+  },
+};
+
+/* ---------- Welcome: your details, then the teams you're on ---------- */
+const Onboard = {
+  needed() { return Cloud.on && (!Store.myBrands().length || !(Store.meRaw() || {}).name); },
+  show(done) {
+    if (!Store.isOwner()) { this.invited(done); return; }
+    const app = $('#app');
+    app.className = 'app app-gate';
+    app.removeAttribute('aria-busy');
+    const me = Store.meRaw() || {};
+    const picked = new Set(Store.myBrands().map((b) => b.id));
+    const draw = () => {
+      const brands = Store.s.brands.slice().sort((a, b) => a.name.localeCompare(b.name));
+      app.innerHTML = `<main class="gate">
+        <form class="gate-card wide" novalidate>
+          <h1>Welcome to Proof</h1>
+          <p>Tell your team who you are, then pick the brands you work on.</p>
+          <div class="ob-fields">
+            <label class="fld"><span class="fld-top"><span class="fld-label">Your name</span></span><input class="input" name="name" value="${esc(me.name || '')}" placeholder="Alex Morgan" autocomplete="name" required></label>
+            <label class="fld"><span class="fld-top"><span class="fld-label">Role</span></span><input class="input" name="role" value="${esc(me.role || '')}" placeholder="Email Designer"></label>
+          </div>
+          <div class="ob-h"><h2>Your teams</h2><span>${brands.length ? 'Choose all that apply' : ''}</span></div>
+          ${brands.length ? `<div class="ob-teams">${brands.map((b) => {
+            const mine = Store.isMember(b.id);
+            const locked = !mine && !b.open && !Store.isOwner();
+            const team = Store.members(b.id);
+            return `<label class="ob-team${locked ? ' locked' : ''}">
+              <input type="checkbox" value="${esc(b.id)}" ${picked.has(b.id) ? 'checked' : ''} ${locked || mine ? 'disabled' : ''}>
+              ${avatar(b, 36, { square: true, max: 1 })}
+              <span class="ob-team-t"><b>${esc(b.name)}</b><span>${mine ? 'You’re on this team' : locked ? 'Invite only · ask an admin' : `${plural(team.length, 'person', 'people')}`}</span></span>
+              <span class="ob-team-av">${team.slice(0, 3).map((u) => avatar(u, 22)).join('')}</span>
+              <span class="ob-check" aria-hidden="true">${icon('check', 14)}</span>
+            </label>`;
+          }).join('')}</div>` : `<div class="ob-empty">No brands yet. Create the first one, or start with a sample brand to look around.</div>`}
+          <div class="ob-alt">
+            <button type="button" class="btn btn-secondary sm" data-new>${icon('plus', 14)}Create a brand</button>
+            ${!brands.length ? `<button type="button" class="btn btn-ghost sm" data-sample>Start with a sample brand</button>` : ''}
+          </div>
+          <p class="gate-err" role="alert" hidden></p>
+          <button type="submit" class="btn btn-primary gate-btn">Continue</button>
+        </form>
+      </main>`;
+      const form = app.querySelector('form');
+      const err = form.querySelector('.gate-err');
+      const say = (t) => { err.textContent = t; err.hidden = !t; };
+      form.addEventListener('change', (e) => { if (e.target.type === 'checkbox') { if (e.target.checked) picked.add(e.target.value); else picked.delete(e.target.value); } });
+      form.querySelector('[data-new]').onclick = () => { keep(); BrandDialog.open({ onDone: (b) => { picked.add(b.id); draw(); } }); };
+      const sample = form.querySelector('[data-sample]');
+      if (sample) sample.onclick = () => { keep(); addSample(); picked.add(Store.s.activeBrandId); draw(); };
+      const keep = () => { me.name = form.name.value.trim(); me.role = form.role.value.trim(); };
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        keep();
+        if (!me.name) { say('Add your name so your team knows who’s commenting.'); form.name.focus(); return; }
+        if (!picked.size) { say('Pick at least one team, or create a brand.'); return; }
+        const btn = form.querySelector('[type="submit"]');
+        btn.disabled = true; btn.textContent = 'Joining…';
+        Store.updateMe({ name: me.name, role: me.role });
+        for (const id of picked) if (!Store.isMember(id)) await Store.joinBrand(id);
+        if (!Store.myBrands().length) { btn.disabled = false; btn.textContent = 'Continue'; say('Couldn’t join those teams. Try again.'); return; }
+        if (!Store.isMember(Store.s.activeBrandId)) Store.s.activeBrandId = Store.myBrands()[0].id;
+        Store.setPrefs({ readAt: new Date().toISOString() });
+        done();
+      });
+    };
+    draw();
+  },
+};
+
+/* ---------- Teammates: accept the invite (and sign up the first time) ----------
+   Brands belong to the workspace owner. Teammates only join the teams they're invited to. */
+Onboard.invited = function (done) {
+  const app = $('#app');
+  app.className = 'app app-gate';
+  app.removeAttribute('aria-busy');
+  const me = Store.meRaw() || {};
+  const inv = Cloud.pendingInvite;
+  const teams = Store.myBrands();
+  const b = (inv && Store.brand(inv.brandId)) || Store.brand() || teams[0];
+  if (!b) {
+    app.innerHTML = `<main class="gate"><div class="gate-card"><div class="gate-mark" aria-hidden="true">${icon('users', 22)}</div><h1>You’re not on a team yet</h1><p>You’re signed in as <b>${esc(Cloud.email)}</b>. Ask the person who invited you to add you to a brand, then open the email they send.</p><button type="button" class="btn btn-secondary gate-btn" data-out>Sign out</button></div></main>`;
+    app.querySelector('[data-out]').onclick = () => Cloud.signOut();
+    return;
+  }
+  const isNew = !me.name;
+  const by = inv && inv.brandId === b.id && inv.by ? `<b>${esc(inv.by)}</b> invited you to the <b>${esc(b.name)}</b> team on Proof.` : `You’re on the <b>${esc(b.name)}</b> team on Proof.`;
+  const others = teams.filter((t) => t.id !== b.id);
+  app.innerHTML = `<main class="gate">
+    <form class="gate-card" novalidate>
+      <div class="gate-brand" aria-hidden="true">${avatar(b, 56, { square: true, max: 1 })}</div>
+      <h1>${isNew ? `Join ${esc(b.name)}` : `You’re invited to ${esc(b.name)}`}</h1>
+      <p>${by} ${isNew ? 'Add your name so the team knows who’s commenting.' : 'Accept to open its calendar, previews and tasks.'}</p>
+      ${isNew ? `<div class="ob-fields gate-fields">
+        <label class="fld"><span class="fld-top"><span class="fld-label">Your name</span></span><input class="input" name="name" placeholder="Alex Morgan" autocomplete="name" required></label>
+        <label class="fld"><span class="fld-top"><span class="fld-label">Role</span></span><input class="input" name="role" placeholder="Email Designer"></label>
+      </div>
+      <div class="gate-acct">${icon('envelope', 15)}<span>Your account: <b>${esc(Cloud.email)}</b></span></div>` : ''}
+      ${others.length ? `<p class="gate-also">You’re also on ${others.map((t) => esc(t.name)).join(', ')}.</p>` : ''}
+      <p class="gate-err" role="alert" hidden></p>
+      <button type="submit" class="btn btn-primary gate-btn">${isNew ? `Join ${esc(b.name)}` : 'Accept invite'}</button>
+    </form>
+  </main>`;
+  const form = app.querySelector('form');
+  const err = form.querySelector('.gate-err');
+  if (isNew) requestAnimationFrame(() => form.name.focus());
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (isNew) {
+      const name = form.name.value.trim();
+      if (!name) { err.textContent = 'Add your name so your team knows who’s commenting.'; err.hidden = false; form.name.focus(); return; }
+      Store.updateMe({ name, role: form.role.value.trim() });
+      Store.setPrefs({ readAt: new Date().toISOString() });
+    }
+    Store.s.activeBrandId = b.id;
+    done();
+    toast(`Welcome to ${b.name}`);
+  });
+};
+
+function addSample() {
+  const { brand, campaigns, assets } = Seed.sample();
+  const b = Store.addBrand(brand);
+  campaigns.forEach((c) => Store.s.campaigns.push(Object.assign(c, { brandId: b.id })));
+  assets.forEach((a) => Store.s.assets.push(Object.assign(a, { brandId: b.id })));
+  Store.commit('campaigns');
+  return b;
+}
+
+/* ---------- Join another team ---------- */
+const JoinDialog = {
+  open() {
+    const content = h('<div class="bd"></div>');
+    const m = Modal.open({ content, className: 'upload', label: 'Join a team' });
+    const draw = () => {
+      const others = Store.s.brands.filter((b) => !Store.isMember(b.id)).sort((a, b) => a.name.localeCompare(b.name));
+      content.innerHTML = `
+        <header class="upd-head"><h2>Join a team</h2><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x', 17)}</button></header>
+        ${others.length ? `<div class="jd-list">${others.map((b) => {
+          const can = b.open || Store.isOwner();
+          return `<div class="jd-row">${avatar(b, 34, { square: true, max: 1 })}<span class="ob-team-t"><b>${esc(b.name)}</b><span>${can ? plural(Store.members(b.id).length, 'person', 'people') : 'Invite only · ask an admin'}</span></span>${can ? `<button type="button" class="btn btn-secondary sm" data-join="${esc(b.id)}">Join</button>` : `<span class="jd-lock">${icon('lock', 14)}</span>`}</div>`;
+        }).join('')}</div>` : '<p class="muted">You’re on every team in this workspace.</p>'}`;
+    };
+    draw();
+    content.addEventListener('click', async (e) => {
+      if (e.target.closest('[data-close]')) { m.close(); return; }
+      const j = e.target.closest('[data-join]');
+      if (j) {
+        j.disabled = true; j.textContent = 'Joining…';
+        if (await Store.joinBrand(j.dataset.join)) { m.close(); App.switchBrand(j.dataset.join); }
+        else draw();
+      }
+    });
+  },
+};
+
+/* ---------- Notifications ---------- */
+const Notify = {
+  describe(a) {
+    const who = Store.user(a.actor).name;
+    const c = a.campaignId && Store.campaign(a.campaignId);
+    const title = c ? (c.title || 'Untitled') : 'a deleted campaign';
+    const b = Store.brand(a.brandId);
+    const brand = b ? b.name : 'a brand';
+    const what = {
+      comment: `commented on ${title}`,
+      reply: `replied on ${title}`,
+      task: `added ${c ? title : 'a task'}`,
+      status: `moved ${title} to ${statusLabel(a.status)}`,
+      upload: `uploaded ${plural(a.count || 1, 'file')} to ${title}`,
+      join: `joined the ${brand} team`,
+      added: `added ${Store.user(a.ref).name} to ${brand}`,
+    }[a.type];
+    return what ? { who, what, title, brand } : null;
+  },
+  list() { return Store.s.activity.filter((a) => a.actor !== Store.meId && Store.isMember(a.brandId) && this.describe(a)); },
+  readAt() { return Store.prefs().readAt || ''; },
+  unread() { const r = this.readAt(); return this.list().filter((a) => a.at > r).length; },
+  go(a) {
+    if (a.brandId !== Store.s.activeBrandId && Store.isMember(a.brandId)) App.switchBrand(a.brandId, { quiet: true });
+    const c = a.campaignId && Store.campaign(a.campaignId);
+    if (!c) { if (a.type === 'join' || a.type === 'added') location.hash = '#/settings'; return; }
+    if (a.type === 'task' || a.type === 'status') { CampaignModal.open(c.sendDate, c.id); return; }
+    App.openPreview(c.id);
+    if ((a.type === 'comment' || a.type === 'reply') && a.ref) setTimeout(() => PreviewView.focus(a.ref), 380);
+  },
+  open(anchor) {
+    const since = this.readAt();
+    const el = h('<div class="nt" role="dialog" aria-label="Notifications"></div>');
+    const draw = () => {
+      const items = this.list().slice(0, 60);
+      el.innerHTML = `
+        <header class="nt-h"><h2>Notifications</h2>${items.length ? '<button type="button" class="link-btn" data-readall>Mark all as read</button>' : ''}</header>
+        <div class="nt-list">${items.length ? items.map((a) => {
+          const n = this.describe(a);
+          const u = Store.user(a.actor);
+          const unread = a.at > since;
+          return `<button type="button" class="nt-i${unread ? ' unread' : ''}" data-n="${esc(a.id)}">
+            ${avatar(u, 32)}
+            <span class="nt-t"><span class="nt-l"><b>${esc(n.who)}</b> ${esc(n.what)}</span>${a.text ? `<span class="nt-q">${esc(a.text)}</span>` : ''}<span class="nt-m">${esc(n.brand)} · ${esc(Dates.relative(a.at))}</span></span>
+            ${unread ? '<i class="nt-dot" aria-label="Unread"></i>' : ''}
+          </button>`;
+        }).join('') : `<div class="nt-empty">${icon('bell', 26)}<b>You’re all caught up</b><span>Comments, new tasks and uploads from your teams show up here.</span></div>`}</div>`;
+    };
+    draw();
+    const p = Pop.toggle(anchor, el, { placement: 'bottom-end', className: 'pop-nt', offset: 8 });
+    if (!p) return;
+    Store.setPrefs({ readAt: new Date().toISOString() });
+    el.addEventListener('click', (e) => {
+      if (e.target.closest('[data-readall]')) { el.querySelectorAll('.nt-i.unread').forEach((x) => { x.classList.remove('unread'); const d = x.querySelector('.nt-dot'); if (d) d.remove(); }); return; }
+      const i = e.target.closest('[data-n]');
+      if (!i) return;
+      const a = Store.s.activity.find((x) => x.id === i.dataset.n);
+      p.close('select');
+      $('#app').classList.remove('nav-open');
+      if (a) this.go(a);
+    });
+  },
+};
+
+/* ---------- Who's online ---------- */
+const Here = {
+  where(p) {
+    const at = p.at || {};
+    if (at.brandId && !Store.isMember(at.brandId)) return 'On another brand';
+    const names = { calendar: 'Calendar', preview: 'Preview', todo: 'To-Do', assets: 'Assets', settings: 'Settings', phone: 'Phone preview' };
+    const c = at.campaignId && Store.campaign(at.campaignId);
+    const b = at.brandId && Store.brand(at.brandId);
+    const place = [names[at.route] || 'Proof', c ? c.title || 'Untitled' : ''].filter(Boolean).join(' · ');
+    return b && b.id !== Store.s.activeBrandId ? `${b.name} · ${place}` : place;
+  },
+  stack() {
+    if (!Cloud.on) return '';
+    const list = Cloud.online();
+    if (!list.length) return '';
+    const shown = list.slice(0, 5);
+    return `<button type="button" class="sb-here" data-here aria-haspopup="dialog" aria-label="${plural(list.length, 'person', 'people')} online">
+      <span class="sb-here-av">${shown.map((p) => `<span class="here-av">${avatar(p.user, 24)}</span>`).join('')}${list.length > 5 ? `<span class="here-more">+${list.length - 5}</span>` : ''}</span>
+      <span class="sb-here-t">${list.length === 1 ? 'Only you' : `${list.length} online`}</span>
+    </button>`;
+  },
+  open(anchor) {
+    const el = h('<div class="hr" role="dialog" aria-label="Online now"></div>');
+    const draw = () => {
+      el.innerHTML = `<div class="hr-h">Online now</div>${Cloud.online().map((p) => `
+        <button type="button" class="hr-i" data-follow="${esc(p.id)}" ${p.isMe ? 'disabled' : ''}>
+          <span class="here-av">${avatar(p.user, 30)}</span>
+          <span class="hr-t"><b>${esc(p.user.name)}${p.isMe ? ' <span class="muted">(you)</span>' : ''}</b><span>${esc(this.where(p))}</span></span>
+          ${p.isMe ? '' : `<span class="hr-go">${icon('chevronRight', 14)}</span>`}
+        </button>`).join('')}`;
+    };
+    draw();
+    const p = Pop.toggle(anchor, el, { placement: window.innerWidth < 900 ? 'top-start' : 'right-end', className: 'pop-hr', offset: 8 });
+    if (!p) return;
+    this.redraw = draw;
+    el.addEventListener('click', (e) => {
+      const f = e.target.closest('[data-follow]');
+      if (!f) return;
+      const peer = Cloud.online().find((x) => x.id === f.dataset.follow);
+      p.close('select');
+      $('#app').classList.remove('nav-open');
+      if (peer) this.follow(peer);
+    });
+  },
+  follow(peer) {
+    const at = peer.at || {};
+    if (at.brandId && !Store.isMember(at.brandId)) { toast(`${peer.user.name} is on a brand you’re not part of.`); return; }
+    if (at.brandId && at.brandId !== Store.s.activeBrandId) App.switchBrand(at.brandId, { quiet: true });
+    if (at.route === 'preview' && at.campaignId && Store.campaign(at.campaignId)) { App.openPreview(at.campaignId); return; }
+    if (at.route && at.route !== 'phone' && App.views[at.route]) location.hash = `#/${at.route}`;
+  },
+};
+
+/* ---------- Phone: the campaign you're sharing, full-screen Gmail ---------- */
+const PhoneView = (() => {
+  let main = null, gm = null, cid = null, surface = null;
+  const pick = () => (window.innerWidth < 700 ? 'phone' : window.innerWidth < 1100 ? 'tablet' : 'desktop');
+  const share = () => Store.prefs().phone || {};
+  const dark = () => { const t = share().theme || 'auto'; return t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); };
+  const target = () => Store.campaign(share().campaignId) || Store.campaign(Store.s.ui.previewCampaignId) || Store.defaultCampaign();
+  function ctx(c) { return { surface, dark: dark(), bare: true, campaign: c, brand: Store.brand(c.brandId), source: Store.designSource(c), account: Store.me() }; }
+  function render(m) {
+    main = m;
+    const c = target();
+    document.body.classList.toggle('phone-dark', dark());
+    if (!c) { main.innerHTML = `<div class="phone-wait">${icon('phone', 26)}<h1>Nothing to show yet</h1><p>Open a campaign in Proof’s Preview on your computer, then choose On phone.</p></div>`; gm = null; return; }
+    surface = pick();
+    cid = c.id;
+    main.innerHTML = '<div class="phone-host"></div>';
+    gm = Gmail.mount(main.firstElementChild, ctx(c), { view: share().view === 'inbox' ? 'inbox' : 'message', openId: 'campaign' });
+  }
+  function update() {
+    const c = target();
+    if (!c || !gm || c.id !== cid || pick() !== surface) { render(main); return; }
+    document.body.classList.toggle('phone-dark', dark());
+    gm.update(ctx(c));
+  }
+  window.addEventListener('resize', debounce(() => { if (App.route === 'phone' && pick() !== surface) render(main); }, 200));
+  return { render, update, destroy() { document.body.classList.remove('phone-dark'); gm = null; } };
+})();
+
+/* ---------- One-time links: invites, other devices ---------- */
+const LinkDialog = {
+  /** o: { title, lead, link, note, qr } */
+  open(o) {
+    const content = h('<div class="bd ld"></div>');
+    const m = Modal.open({ content, className: 'upload', label: o.title });
+    content.innerHTML = `
+      <header class="upd-head"><h2>${esc(o.title)}</h2><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x', 17)}</button></header>
+      ${o.lead ? `<p class="ld-lead">${o.lead}</p>` : ''}
+      ${o.qr ? `<div class="ld-qr">${QR.svg(o.link, { size: 180, margin: 3 })}</div>` : ''}
+      <div class="psh-link"><input type="text" readonly value="${esc(o.link)}" aria-label="Link"><button type="button" class="btn btn-primary sm" data-copy>Copy link</button></div>
+      ${o.note ? `<p class="ld-note">${icon('lock', 13)}<span>${esc(o.note)}</span></p>` : ''}`;
+    content.addEventListener('click', async (e) => {
+      if (e.target.closest('[data-close]')) { m.close(); return; }
+      const c = e.target.closest('[data-copy]');
+      if (!c) return;
+      const input = content.querySelector('input');
+      try { await navigator.clipboard.writeText(input.value); } catch (err) { input.select(); document.execCommand('copy'); }
+      c.textContent = 'Copied';
+      setTimeout(() => { c.textContent = 'Copy link'; }, 1600);
+    });
+    requestAnimationFrame(() => { const i = content.querySelector('input'); i.focus(); i.select(); });
+  },
+  async forUser(userId) {
+    const me = userId === Store.meId;
+    const u = Store.user(userId);
+    const r = await Cloud.signinLink(me ? null : userId, 'signin');
+    if (r.error) { toast(r.error); return; }
+    this.open(me
+      ? { title: 'Sign in on another device', lead: 'Open this link, or scan the code, on the computer or phone you want to use.', link: r.link, qr: true, note: 'Works once, for 7 days. It signs in as you, so don’t share it.' }
+      : { title: `Sign-in link for ${u.name}`, lead: `Send this to ${esc(u.name)} however you like: Slack, email, text.`, link: r.link, note: 'Works once, for 7 days. It signs in as them, so only send it to them.' });
+  },
+};
