@@ -107,7 +107,7 @@ const Editor = {
         <div class="fld">
           <span class="fld-top"><span class="fld-label">Body</span></span>
           <div class="ed-rt" data-rt></div>
-          <span class="fld-tip ed-rt-tip">Type <kbd>/</kbd> for headings, tables, dividers and images. Select text to make it bold or change its size. Paste images straight in.</span>
+          <span class="fld-tip ed-rt-tip">Tip: type <kbd>/</kbd> in the box for the same blocks. Paste or drop images straight in.</span>
         </div>
         ${field('cta', 'Button', { sub: 'Call to action', placeholder: 'Shop now' })}
       </section>

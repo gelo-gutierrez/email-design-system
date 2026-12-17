@@ -170,3 +170,5 @@ instead of failing silently.
 - Body images are assets with `inline: true` (kept out of design files), referenced as `<img data-aid>`.
   Unused ones older than 15 minutes are removed when the campaign is opened by an editor.
 - `proof` function v11: the public phone preview gets `bodyHtml` and the body images.
+- v44: a button bar along the bottom of the Body box (text style, bold, italic, underline, strikethrough,
+  link, bullets, numbers, quote, divider, table, image). The `/` menu now opens after any typed slash.

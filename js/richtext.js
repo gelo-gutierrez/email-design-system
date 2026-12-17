@@ -184,7 +184,10 @@ const RichText = (() => {
     ed.setAttribute('aria-label', o.label || 'Body');
     ed.dataset.placeholder = o.placeholder || '';
     ed.contentEditable = o.editable ? 'true' : 'false';
-    host.append(ed);
+    const frame = document.createElement('div');
+    frame.className = 'rt-frame';
+    frame.append(ed);
+    host.append(frame);
 
     const decorate = (fig) => {
       fig.contentEditable = 'false';
@@ -606,7 +609,7 @@ const RichText = (() => {
           const at = slash.node.isConnected && r.startContainer === slash.node ? slash.node.nodeValue.slice(slash.offset, r.startOffset) : null;
           if (at === null || !at.startsWith('/') || /\s{2}|^\/\s/.test(at) || at.length > 24) closeSlash();
           else { slash.q = at.slice(1); slash.i = 0; drawSlash(); }
-        } else if (e.data === '/' && /(^|\s)\/$/.test(pre) && r.startContainer.nodeType === 3) {
+        } else if (/\/$/.test(e.data || '') && /\/$/.test(pre) && r.startContainer.nodeType === 3) {
           slash = { node: r.startContainer, offset: r.startOffset - 1, q: '', i: 0 };
           drawSlash();
         }
@@ -673,6 +676,65 @@ const RichText = (() => {
       if (at && inside(at.startContainer)) { const s = sel(); s.removeAllRanges(); s.addRange(at); }
       images(files);
     });
+
+    /* ----- Button bar along the bottom of the box ----- */
+    const TOOL = (b, label, inner) => `<button type="button" class="rt-tool" data-tool="${b}" aria-label="${label}" title="${label}">${inner}</button>`;
+    const LIST_UL = SVG('<circle cx="5" cy="7" r="1" fill="currentColor"/><circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="5" cy="17" r="1" fill="currentColor"/><path d="M9.5 7H20M9.5 12H20M9.5 17H20"/>', 17);
+    const LIST_OL = SVG('<path d="M10 7h10M10 12h10M10 17h10"/><path d="M4 5.5l1.2-.7V9M3.8 14.2c.3-.5 1.9-.8 1.9.4 0 .9-1.9 1.6-1.9 2.4h2.1" stroke-width="1.4"/>', 17);
+    const QUOTE = SVG('<path d="M5 6v12"/><path d="M10 8h9M10 12h9M10 16h6"/>', 17);
+    const HR = SVG('<path d="M3 12h18"/><path d="M8 6.5h8M8 17.5h8" opacity=".45"/>', 17);
+    const tools = h(`<div class="rt-tools" role="toolbar" aria-label="Body formatting">
+      <div class="rt-tools-row">
+        <button type="button" class="rt-tool rt-tool-kind" data-tool="kind" aria-haspopup="menu" aria-label="Text style" title="Text style"><span>Text</span>${icon('chevronDown', 12)}</button>
+        <span class="rt-sep"></span>
+        ${TOOL('bold', 'Bold  ⌘B', '<b>B</b>')}${TOOL('italic', 'Italic  ⌘I', '<i>i</i>')}${TOOL('underline', 'Underline  ⌘U', '<u>U</u>')}${TOOL('strikeThrough', 'Strikethrough', '<s>S</s>')}${TOOL('link', 'Link  ⌘K', LINK)}
+        <span class="rt-sep"></span>
+        ${TOOL('ul', 'Bulleted list', LIST_UL)}${TOOL('ol', 'Numbered list', LIST_OL)}${TOOL('blockquote', 'Quote', QUOTE)}
+        <span class="rt-sep"></span>
+        ${TOOL('hr', 'Divider', HR)}${TOOL('table', 'Table', icon('table', 17))}${TOOL('image', 'Image', icon('photos', 17))}
+      </div>
+      <div class="rt-kinds rt-tools-kinds" role="menu" hidden>${KINDS.slice(0, 5).map((k) => `<button type="button" role="menuitem" class="rt-mi" data-kind="${k.id}"><span class="rt-g">${glyph(k)}</span><span class="rt-mi-l">${esc(k.label)}</span>${icon('check', 14)}</button>`).join('')}</div>
+    </div>`);
+    frame.append(tools);
+    const tkinds = tools.querySelector('.rt-tools-kinds');
+    /** Make sure there is a caret in the box (at the end) before a button acts. */
+    const ready = () => {
+      if (range()) return;
+      ed.focus({ preventScroll: true });
+      ensureStart();
+      if (!range()) caretTo(ed.lastElementChild || ed, true);
+    };
+    const syncTools = () => {
+      const k = KINDS.find((x) => x.id === kindNow()) || KINDS[0];
+      tools.querySelector('.rt-tool-kind span').textContent = /^(ul|ol|blockquote)$/.test(k.id) ? 'Text' : k.label;
+      const here = document.activeElement === ed && !!range();
+      ['bold', 'italic', 'underline', 'strikeThrough'].forEach((c) => { let on = false; if (here) { try { on = document.queryCommandState(c); } catch (e) { /* ignore */ } } tools.querySelector(`[data-tool="${c}"]`).classList.toggle('on', on); });
+      ['ul', 'ol', 'blockquote'].forEach((c) => tools.querySelector(`[data-tool="${c}"]`).classList.toggle('on', here && kindNow() === c));
+    };
+    tools.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); }); // keep the caret where it is
+    tools.addEventListener('click', (e) => {
+      const kd = e.target.closest('[data-kind]');
+      if (kd) { ready(); setKind(kd.dataset.kind); tkinds.hidden = true; syncTools(); return; }
+      const b = e.target.closest('[data-tool]');
+      if (!b) return;
+      const t = b.dataset.tool;
+      if (t === 'kind') {
+        tkinds.hidden = !tkinds.hidden;
+        tkinds.classList.remove('up');
+        if (!tkinds.hidden && tkinds.getBoundingClientRect().bottom > window.innerHeight - 8) tkinds.classList.add('up');
+        const now = kindNow();
+        tkinds.querySelectorAll('[data-kind]').forEach((x) => x.classList.toggle('on', x.dataset.kind === now));
+        return;
+      }
+      tkinds.hidden = true;
+      ready();
+      if (t === 'link') { link(); return; }
+      if (/^(bold|italic|underline|strikeThrough)$/.test(t)) { exec(t); save(); syncTools(); return; }
+      if (t === 'ul' || t === 'ol' || t === 'blockquote') { setKind(kindNow() === t ? 'p' : t); syncTools(); return; }
+      run(t);
+    });
+    document.addEventListener('selectionchange', () => { if (ed.isConnected && document.activeElement === ed) syncTools(); });
+    ed.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== ed) { tkinds.hidden = true; syncTools(); } }, 150));
 
     return { el: ed, set: load, value, focus: () => ed.focus() };
   }
