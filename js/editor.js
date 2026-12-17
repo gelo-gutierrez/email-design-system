@@ -25,9 +25,10 @@ const Editor = {
         ${opt.tip ? `<span class="fld-tip">${opt.tip}</span>` : ''}
       </label>`;
     };
-    const filesHTML = () => {
-      if (!c.id || !Store.campaign(c.id)) return '';
-      const list = Store.assets(c.id);
+    const saved = () => c.id && Store.campaign(c.id);
+    const filesHTML = (v) => {
+      if (!saved()) return '';
+      const list = Store.versionAssets(Store.campaign(c.id), v || 'A');
       if (!list.length) return '';
       return list.map((a) => `<div class="ed-file" data-aid="${a.id}">
         <span class="ed-thumb">${/^image\//.test(a.type) && Files.url(a.id) ? `<img src="${Files.url(a.id)}" alt="">` : icon(/html/.test(a.type) ? 'code' : 'file', 18)}</span>
@@ -36,6 +37,28 @@ const Editor = {
         <button type="button" class="icon-btn sm" data-rm="${a.id}" aria-label="Remove ${esc(a.name)}" title="Remove">${icon('x', 15)}</button>
       </div>`).join('');
     };
+    // Visual direction: reference files of any type. Images open in a viewer you can swipe through.
+    const refsHTML = () => {
+      if (!saved()) return '';
+      return Store.refs(c.id).map((a) => {
+        const img = /^image\//.test(a.type) && Files.url(a.id);
+        const ext = (/\.([a-z0-9]{1,5})$/i.exec(a.name) || [])[1];
+        return `<div class="ed-ref${img ? ' img' : ''}" data-rid="${a.id}">
+          <button type="button" class="ed-ref-open" data-ref-open="${a.id}" aria-label="${img ? 'View' : 'Download'} ${esc(a.name)}" title="${esc(a.name)}">
+            ${img ? `<img src="${Files.url(a.id)}" alt="" loading="lazy">` : `<span class="ed-ref-doc">${icon('file', 22)}<b>${esc((ext || 'File').toUpperCase())}</b></span>`}
+            <span class="ed-ref-name">${esc(a.name)}</span>
+          </button>
+          <button type="button" class="ed-ref-x" data-rm="${a.id}" aria-label="Remove ${esc(a.name)}" title="Remove">${icon('x', 12)}</button>
+        </div>`;
+      }).join('');
+    };
+    const dropHTML = (v) => `<button type="button" class="ed-drop" data-drop${v ? ` data-variant="${v}"` : ''}>${icon('upload', 20)}<span><b>${v ? `Upload version ${v}` : 'Upload design'}</b><span>Drop files here or click to browse. PNG, JPG, GIF, SVG or HTML.</span></span></button>`;
+    const designHTML = () => (c.ab ? ['A', 'B'].map((v) => `
+        <div class="ed-ver">
+          <div class="ed-ver-h"><span class="ab-chip">${v}</span>Version ${v}</div>
+          ${dropHTML(v)}
+          <div class="ed-files" data-files="${v}">${filesHTML(v)}</div>
+        </div>`).join('') : `${dropHTML('')}<div class="ed-files" data-files="A">${filesHTML('A')}</div>`);
     const el = h(`<div class="ed">
       <textarea class="ed-title" data-f="title" rows="1" placeholder="Untitled campaign" aria-label="Campaign name">${esc(c.title || '')}</textarea>
       <div class="ed-props">
@@ -50,16 +73,31 @@ const Editor = {
       </section>
       <section class="ed-sec">
         <h3 class="ed-h">Graphics copy</h3>
-        ${field('banner', 'Top strip banner', { placeholder: 'Free shipping on orders $35+' })}
+        ${field('banner', 'Top strip banner', { sub: 'Optional', placeholder: 'Free shipping on orders $35+' })}
         ${field('headline', 'Headline', { placeholder: 'Main line on the design' })}
         ${field('subheadline', 'Subheadline', { sub: 'Optional', placeholder: 'Supporting line, if needed' })}
         ${field('body', 'Body', { multiline: true, rows: 4, placeholder: 'Body copy. Leave a blank line between paragraphs.' })}
         ${field('cta', 'Button', { sub: 'Call to action', placeholder: 'Shop now' })}
       </section>
       <section class="ed-sec">
+        <h3 class="ed-h">Visual direction<span class="fld-sub">Optional</span></h3>
+        <label class="fld">
+          <span class="sr-only">Visual direction notes</span>
+          <textarea class="input fld-in" data-f="direction" rows="3" placeholder="Describe the look you want: mood, colors, layout, photos, brands you like…">${esc(c.direction || '')}</textarea>
+        </label>
+        <div class="ed-refs">
+          ${refsHTML()}
+          <button type="button" class="ed-ref-add" data-ref-add aria-label="Attach reference files">${icon('paperclip', 18)}<span>Attach</span></button>
+        </div>
+        <p class="fld-tip ed-ref-tip">Images, PDFs, docs, any file. Click an image to view it full size.</p>
+      </section>
+      <section class="ed-sec">
         <h3 class="ed-h">Design</h3>
-        <button type="button" class="ed-drop" data-drop>${icon('upload', 20)}<span><b>Upload design</b><span>Drop files here or click to browse. PNG, JPG, GIF, SVG or HTML.</span></span></button>
-        <div class="ed-files">${filesHTML()}</div>
+        <label class="ed-ab">
+          <span class="ed-ab-t"><b>A/B test<span class="fld-sub">Optional</span></b><span>Upload two versions, then switch between A and B in the preview.</span></span>
+          <input type="checkbox" class="switch" data-ab role="switch" ${c.ab ? 'checked' : ''} aria-label="A/B test">
+        </label>
+        <div class="ed-design">${designHTML()}</div>
       </section>
     </div>`);
     container.append(el);
@@ -89,7 +127,15 @@ const Editor = {
         if (k === 'date') DatePop.open(p, c.sendDate, (d) => { save({ sendDate: d }, 'sendDate'); p.textContent = Dates.fmt(d, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }); }, { marked: markedDates() });
         return;
       }
-      if (e.target.closest('[data-drop]')) { const cc = ensure(); Uploads.pick(cc.id, () => refreshFiles()); return; }
+      const dz = e.target.closest('[data-drop]');
+      if (dz) { const cc = ensure(); Uploads.pick(cc.id, () => refreshFiles(), { variant: dz.dataset.variant || undefined }); return; }
+      if (e.target.closest('[data-ref-add]')) { const cc = ensure(); Uploads.pick(cc.id, () => refreshFiles(), { ref: true }); return; }
+      const ro = e.target.closest('[data-ref-open]');
+      if (ro) {
+        const a = Store.s.assets.find((x) => x.id === ro.dataset.refOpen);
+        if (a && /^image\//.test(a.type)) RefViewer.open(c.id, a.id); else downloadAsset(a);
+        return;
+      }
       const dl = e.target.closest('[data-dl]');
       if (dl) { downloadAsset(Store.s.assets.find((x) => x.id === dl.dataset.dl)); return; }
       const rm = e.target.closest('[data-rm]');
@@ -101,21 +147,123 @@ const Editor = {
         toast(`Removed ${a ? a.name : 'file'}`, { action: { label: 'Undo', fn: () => { undo(); refreshFiles(); if (o.onChange) o.onChange('assets', c); } } });
       }
     });
-    const drop = el.querySelector('[data-drop]');
-    ['dragenter', 'dragover'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add('over'); }));
-    ['dragleave', 'drop'].forEach((t) => drop.addEventListener(t, () => drop.classList.remove('over')));
-    drop.addEventListener('drop', async (e) => {
+    el.addEventListener('change', (e) => {
+      if (!e.target.matches('[data-ab]')) return;
+      save({ ab: e.target.checked }, 'ab');
+      el.querySelector('.ed-design').innerHTML = designHTML();
+    });
+    // Drag files onto an upload zone (design) or the attachments (visual direction).
+    const zone = (t) => t.closest && t.closest('[data-drop], .ed-refs');
+    el.addEventListener('dragover', (e) => { const z = zone(e.target); if (!z) return; e.preventDefault(); el.querySelectorAll('.over').forEach((x) => x !== z && x.classList.remove('over')); z.classList.add('over'); });
+    el.addEventListener('dragleave', (e) => { const z = zone(e.target); if (z && !z.contains(e.relatedTarget)) z.classList.remove('over'); });
+    el.addEventListener('drop', async (e) => {
+      const z = zone(e.target);
+      if (!z) return;
       e.preventDefault();
+      z.classList.remove('over');
       const files = Array.from(e.dataTransfer.files || []);
       if (!files.length) return;
       const cc = ensure();
-      await Uploads.add(files, cc.id);
+      await Uploads.add(files, cc.id, z.matches('.ed-refs') ? { ref: true } : { variant: z.dataset.variant || undefined });
       refreshFiles();
       if (o.onChange) o.onChange('assets', cc);
     });
-    const refreshFiles = () => { const box = el.querySelector('.ed-files'); if (box) box.innerHTML = filesHTML(); };
+    const refreshFiles = () => {
+      el.querySelectorAll('[data-files]').forEach((box) => { box.innerHTML = filesHTML(box.dataset.files); });
+      const refs = el.querySelector('.ed-refs');
+      if (refs) { const add = refs.querySelector('[data-ref-add]'); refs.innerHTML = refsHTML(); refs.append(add); }
+    };
     const unsub = Store.sub((topic) => { if (topic === 'assets') { refreshFiles(); if (o.onChange) o.onChange('assets', c); } });
     return { el, refreshFiles, get campaign() { return c; }, destroy() { unsub(); el.remove(); } };
+  },
+};
+
+/* ---------- Visual direction viewer: reference images full size, swipe or arrow through them ---------- */
+const RefViewer = {
+  open(campaignId, startId) {
+    const list = Store.refs(campaignId).filter((a) => /^image\//.test(a.type) && Files.url(a.id));
+    let i = Math.max(0, list.findIndex((a) => a.id === startId));
+    if (!list.length) return;
+    const many = list.length > 1;
+    const content = h(`<div class="rv">
+      <header class="rv-head">
+        <span class="rv-count" aria-live="polite"></span>
+        <span class="rv-name"></span>
+        <span class="rv-acts">
+          <button type="button" class="rv-btn" data-dl aria-label="Download original" title="Download original">${icon('download', 18)}</button>
+          <button type="button" class="rv-btn" data-close aria-label="Close" title="Close (Esc)">${icon('x', 18)}</button>
+        </span>
+      </header>
+      <div class="rv-track" tabindex="-1">${list.map((a) => `<figure class="rv-slide"><img src="${Files.url(a.id)}" alt="${esc(a.name)}" draggable="false"></figure>`).join('')}</div>
+      ${many ? `<button type="button" class="rv-nav prev" data-step="-1" aria-label="Previous image">${icon('chevronLeft', 22)}</button><button type="button" class="rv-nav next" data-step="1" aria-label="Next image">${icon('chevronRight', 22)}</button>
+      <div class="rv-dots" aria-hidden="true">${list.map(() => '<i></i>').join('')}</div>` : ''}
+    </div>`);
+    const m = Modal.open({ content, className: 'refview', label: 'Visual direction images' });
+    const track = content.querySelector('.rv-track');
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const sync = () => {
+      const a = list[i];
+      content.querySelector('.rv-count').textContent = many ? `${i + 1} of ${list.length}` : '';
+      content.querySelector('.rv-name').textContent = a.name;
+      content.querySelectorAll('.rv-dots i').forEach((d, k) => d.classList.toggle('on', k === i));
+      const p = content.querySelector('.prev'), n = content.querySelector('.next');
+      if (p) p.disabled = i === 0;
+      if (n) n.disabled = i === list.length - 1;
+    };
+    const go = (k, smooth = true) => {
+      i = Math.min(list.length - 1, Math.max(0, k));
+      track.scrollTo({ left: i * track.clientWidth, behavior: smooth && !calm ? 'smooth' : 'auto' });
+      sync();
+    };
+    // Swiping (or a trackpad) moves the track; the nearest image becomes the current one.
+    track.addEventListener('scroll', debounce(() => { const k = Math.round(track.scrollLeft / Math.max(1, track.clientWidth)); if (k !== i) { i = k; sync(); } }, 60));
+    // Mouse: drag to swipe, like a finger. The image follows the pointer; on release a quick flick
+    // or a drag past a fifth of the width moves to the next image.
+    let drag = null, quietUntil = 0;
+    track.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0 || !many) return;
+      drag = { x: e.clientX, left: track.scrollLeft, t: e.timeStamp, moved: false };
+      track.setPointerCapture(e.pointerId);
+    });
+    track.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x;
+      if (!drag.moved && Math.abs(dx) < 6) return;
+      if (!drag.moved) { drag.moved = true; track.classList.add('dragging'); }
+      track.scrollLeft = drag.left - dx;
+    });
+    const endDrag = (e) => {
+      if (!drag) return;
+      const d = drag;
+      drag = null;
+      track.classList.remove('dragging');
+      if (!d.moved) return;
+      const dx = e.clientX - d.x, v = dx / Math.max(1, e.timeStamp - d.t);
+      const w = track.clientWidth;
+      const step = Math.abs(v) > 0.4 || Math.abs(dx) > w / 5 ? (dx < 0 ? 1 : -1) : 0;
+      go(Math.round(d.left / w) + step);
+      quietUntil = Date.now() + 80; // the click that ends a drag doesn't close the viewer
+    };
+    track.addEventListener('pointerup', endDrag);
+    track.addEventListener('pointercancel', endDrag);
+    content.addEventListener('click', (e) => {
+      if (Date.now() < quietUntil) return;
+      if (e.target.closest('[data-close]') || e.target.classList.contains('rv-slide')) { m.close(); return; }
+      if (e.target.closest('[data-dl]')) { downloadAsset(list[i]); return; }
+      const st = e.target.closest('[data-step]');
+      if (st) go(i + Number(st.dataset.step));
+    });
+    const onKey = (e) => {
+      if (Modal.top() !== m) return;
+      if (e.key === 'ArrowRight') { e.preventDefault(); go(i + 1); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); go(i - 1); }
+    };
+    document.addEventListener('keydown', onKey);
+    const onResize = () => go(i, false);
+    window.addEventListener('resize', onResize);
+    const close0 = m.close;
+    m.close = (r) => { document.removeEventListener('keydown', onKey); window.removeEventListener('resize', onResize); close0(r); };
+    requestAnimationFrame(() => go(i, false));
   },
 };
 
@@ -167,7 +315,7 @@ const CampaignModal = {
     let curId = o.isNew ? null : (campaignId || (Store.byDate(date)[0] || {}).id || null);
     let ed = null, dev = null, gm = null;
     let dark = false, gview = 'message';
-    const draftFor = (d) => ({ id: null, brandId: Store.s.activeBrandId, title: '', status: 'todo', priority: 'medium', sendDate: d, sendTime: Store.brand().sendTime || '09:00', subject: '', preheader: '', banner: '', headline: '', subheadline: '', body: '', cta: '' });
+    const draftFor = (d) => ({ id: null, brandId: Store.s.activeBrandId, title: '', status: 'todo', priority: 'medium', sendDate: d, sendTime: Store.brand().sendTime || '09:00', subject: '', preheader: '', banner: '', headline: '', subheadline: '', body: '', cta: '', direction: '', ab: false });
     let draft = curId ? null : draftFor(date);
     const current = () => (curId ? Store.campaign(curId) : draft);
 
@@ -176,7 +324,7 @@ const CampaignModal = {
         <div class="cmd-head-l"><div class="cmd-date"></div><div class="cmd-tabs" role="tablist"></div></div>
         <div class="cmd-head-r">
           <span class="cmd-saved" aria-live="polite"></span>
-          <button type="button" class="btn btn-secondary sm" data-open-preview>${icon('display', 15)}Open in Preview</button>
+          <button type="button" class="btn btn-secondary sm" data-open-preview aria-label="Open in Preview" title="Open in Preview">${icon('display', 15)}<span>Open in Preview</span></button>
           <button type="button" class="icon-btn" data-more aria-label="More">${icon('more', 18)}</button>
           <button type="button" class="icon-btn" data-close aria-label="Close">${icon('x', 17)}</button>
         </div>
@@ -186,6 +334,7 @@ const CampaignModal = {
         <div class="cmd-right">
           <div class="cmd-stage"><button type="button" class="cmd-expand" data-expand aria-label="Full screen preview" title="Full screen">${icon('expand', 16)}</button></div>
           <div class="cmd-controls">
+            <div class="seg sm seg-ab" data-seg="ab" role="radiogroup" aria-label="A/B version" hidden><button type="button" class="seg-item" data-v="A" role="radio">A</button><button type="button" class="seg-item" data-v="B" role="radio">B</button></div>
             <div class="seg sm" data-seg="gview"><button type="button" class="seg-item" data-v="inbox">Inbox</button><button type="button" class="seg-item" data-v="message">Email</button></div>
             <div class="seg sm" data-seg="theme"><button type="button" class="seg-item" data-v="light" aria-label="Light mode">${icon('sun', 15)}</button><button type="button" class="seg-item" data-v="dark" aria-label="Dark mode">${icon('moon', 15)}</button></div>
           </div>
@@ -235,11 +384,14 @@ const CampaignModal = {
       if (gm) { gm.destroy(); gm = null; }
       if (empty) {
         if (dev) { dev.destroy(); dev = null; }
-        if (!stage.querySelector('.cmd-empty')) {
-          stage.insertAdjacentHTML('beforeend', `<div class="cmd-empty">
+        const ab = curId && current().ab ? Store.variant(current()) : '';
+        const old = stage.querySelector('.cmd-empty');
+        if (!old || old.dataset.ab !== ab) {
+          if (old) old.remove();
+          stage.insertAdjacentHTML('beforeend', `<div class="cmd-empty" data-ab="${ab}">
             <button type="button" class="pv-empty" data-up>
               <span class="pv-empty-ic">${icon('upload', 24)}</span>
-              <span class="pv-empty-t">Upload design</span>
+              <span class="pv-empty-t">${ab ? `Upload version ${ab}` : 'Upload design'}</span>
               <span class="pv-empty-s">Click to add a file, or drag it here</span>
               <span class="pv-empty-f">PNG, JPG, GIF, WebP, SVG or HTML</span>
             </button>
@@ -258,6 +410,10 @@ const CampaignModal = {
     const syncSeg = () => {
       content.querySelectorAll('[data-seg="gview"] .seg-item').forEach((b) => b.classList.toggle('on', b.dataset.v === gview));
       content.querySelectorAll('[data-seg="theme"] .seg-item').forEach((b) => b.classList.toggle('on', b.dataset.v === (dark ? 'dark' : 'light')));
+      const c = curId && current();
+      const abSeg = content.querySelector('[data-seg="ab"]');
+      abSeg.hidden = !(c && c.ab);
+      abSeg.querySelectorAll('.seg-item').forEach((b) => { const on = !!c && b.dataset.v === Store.variant(c); b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
     };
     const mountEditor = (focusTitle) => {
       if (ed) ed.destroy();
@@ -269,6 +425,7 @@ const CampaignModal = {
         onChange: (f) => {
           flashSaved();
           if (f === 'title' || f === 'status' || f === 'sendDate') drawHead();
+          if (f === 'ab') { syncSeg(); mountPhone(); return; }
           refreshPhone();
         },
       });
@@ -282,9 +439,11 @@ const CampaignModal = {
       const t = e.target;
       if (t.closest('[data-close]')) { modal.close(); return; }
       const tab = t.closest('[data-tab]');
-      if (tab && tab.dataset.tab !== curId) { curId = tab.dataset.tab; draft = null; drawHead(); mountEditor(false); showCopy = false; refresh(); return; }
-      if (t.closest('[data-new]')) { curId = null; draft = draftFor(current() ? current().sendDate : date); drawHead(); mountEditor(true); showCopy = false; refresh(); return; }
-      if (t.closest('[data-up]')) { const cc = ensureCampaign(); Uploads.pick(cc.id); return; }
+      if (tab && tab.dataset.tab !== curId) { curId = tab.dataset.tab; draft = null; drawHead(); mountEditor(false); showCopy = false; syncSeg(); refresh(); return; }
+      if (t.closest('[data-new]')) { curId = null; draft = draftFor(current() ? current().sendDate : date); drawHead(); mountEditor(true); showCopy = false; syncSeg(); refresh(); return; }
+      if (t.closest('[data-up]')) { const cc = ensureCampaign(); Uploads.pick(cc.id, null, { variant: Store.variant(cc) }); return; }
+      const abv = t.closest('[data-seg="ab"] .seg-item');
+      if (abv && curId) { Store.setVariant(curId, abv.dataset.v); syncSeg(); mountPhone(gm ? { view: gm.st.view, openId: gm.st.openId } : undefined); return; }
       if (t.closest('[data-copydraft]')) { showCopy = true; mountPhone(); return; }
       if (t.closest('[data-expand]') && gm && dev) {
         Fullview.open({
@@ -325,7 +484,8 @@ const CampaignModal = {
       if (!hasFiles(e) || !zone()) return;
       e.preventDefault();
       zone().classList.remove('over');
-      Uploads.add(Array.from(e.dataTransfer.files), ensureCampaign().id);
+      const cc = ensureCampaign();
+      Uploads.add(Array.from(e.dataTransfer.files), cc.id, { variant: Store.variant(cc) });
     });
   },
 };

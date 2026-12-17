@@ -105,3 +105,18 @@ instead of failing silently.
 ## v27: every pre-app screen on the photo
 - "You're not on a team yet", "Proof can't start", "Join / You're invited to <brand>" and the owner's "Welcome to Proof" now share the sign-in screen's photo, type and frosted panels (`Gate` in `js/teams.js`, `.si-*` styles at the end of `css/app.css`).
 - Phones (720 px wide or less) get smaller type: 28 px title, 15 px subtitle, 14.5 px cards, 12.5 px footer. Inputs stay at 16 px so iPhones don't zoom in when you tap them.
+
+## v29: sign back in, Visual direction, A/B test (Dec 17)
+
+- **Sign back in by email.** The sign-in page has an email box again. The `proof` function's
+  public `signin` action (v8) emails a sign-in link only if that email is on at least one
+  brand's team (or owns the workspace). It answers the same either way, so nobody can use it to
+  find out who is on a team. People with no brand left need an admin's invite again.
+- **Visual direction** (optional) in every campaign: notes plus attachments of any file type.
+  Attachments are assets with `ref: true`: kept out of Assets, search, the design preview and
+  the public phone page. Images open in a full-screen viewer (swipe, drag, arrow keys, Esc).
+- **A/B test** (optional switch in Design): version B files are assets with `variant: 'B'`.
+  An A | B switch appears in the campaign panel, Preview, and both phone views. Comments
+  remember the version they were pinned on.
+- Top strip banner is marked Optional. Campaign panel header fixed on phones; the sign-in
+  link dialog no longer overflows.

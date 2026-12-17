@@ -13,6 +13,10 @@
 //                                   public phone-preview token (reset makes a new one)
 //   view    {token, since?}         anyone, no sign-in -> what the phone preview
 //                                   needs: the email's copy, brand and design files
+//   signin  {email}                 anyone -> emails a sign-in link, but only if that
+//                                   email is on at least one brand's team (or owns the
+//                                   workspace). Same answer either way, so it can't be
+//                                   used to find out who is on a team.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
@@ -175,8 +179,32 @@ async function redeem(body: any) {
   return reply({ tokenHash: l.properties.hashed_token, kind: t.kind });
 }
 
+/* ---------- Sign back in: people still on a team email themselves a link ---------- */
+async function signin(body: any) {
+  const email = String(body.email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail('Enter a valid email address.');
+  const { data: p } = await admin.from('profiles').select('id').eq('email', email).maybeSingle();
+  if (!p) return reply({ ok: true });
+  const [{ count }, { data: o }, { data: u }] = await Promise.all([
+    admin.from('brand_members').select('brand_id', { count: 'exact', head: true }).eq('user_id', p.id),
+    admin.from('workspace_owners').select('user_id').eq('user_id', p.id).maybeSingle(),
+    admin.auth.admin.getUserById(p.id),
+  ]);
+  if (!count && !o) { console.log('signin: no team, not emailed'); return reply({ ok: true }); }
+  // A plain "Open Proof" email: drop the invite details the Magic link template would otherwise show.
+  const meta = { ...(u?.user?.user_metadata || {}) };
+  if (meta.brand || meta.brand_id || meta.invited_by) {
+    delete meta.brand; delete meta.brand_id; delete meta.invited_by;
+    await admin.auth.admin.updateUserById(p.id, { user_metadata: meta });
+  }
+  const { error } = await pub.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: SITE } });
+  // Always the same answer, so nobody can use this to learn who is on a team.
+  if (error) console.error('signin email not sent:', error.message);
+  return reply({ ok: true });
+}
+
 /* ---------- Public phone previews: view only, no sign-in ---------- */
-const CAMPAIGN_FIELDS = ['title', 'subject', 'preheader', 'headline', 'subheadline', 'body', 'cta', 'banner', 'sendDate', 'sendTime', 'status'];
+const CAMPAIGN_FIELDS = ['title', 'subject', 'preheader', 'headline', 'subheadline', 'body', 'cta', 'banner', 'sendDate', 'sendTime', 'status', 'ab'];
 const BRAND_FIELDS = ['name', 'email', 'color', 'avatar', 'website', 'senderName', 'replyTo', 'address', 'timezone'];
 const pick = (o: any, keys: string[]) => Object.fromEntries(keys.filter((k) => o && o[k] !== undefined).map((k) => [k, o[k]]));
 
@@ -215,7 +243,8 @@ async function view(body: any) {
     admin.from('assets').select('id, data, updated_at').eq('brand_id', s.brand_id).eq('data->>campaignId', s.campaign_id),
   ]);
   if (!c || !b) return fail('This email was deleted.', 404);
-  const list = (files || []).filter((f) => f.data && (f.data.path || f.data.seed));
+  // Visual-direction attachments (ref) are notes for the designer, not part of the email.
+  const list = (files || []).filter((f) => f.data && !f.data.ref && (f.data.path || f.data.seed));
   const version = await sha256([c.updated_at, b.updated_at, ...list.map((f) => `${f.id}:${f.updated_at}`).sort()].join('|'));
   if (body.since && body.since === version) return reply({ version, same: true });
   const paths = list.map((f) => f.data.path).filter(Boolean);
@@ -227,7 +256,7 @@ async function view(body: any) {
     brand: { id: b.id, ...pick(b.data, BRAND_FIELDS) },
     assets: list.map((f) => ({
       id: f.id, name: String(f.data.name || ''), type: String(f.data.type || ''), order: f.data.order ?? 0,
-      uploadedAt: String(f.data.uploadedAt || ''), seed: f.data.seed || null,
+      uploadedAt: String(f.data.uploadedAt || ''), seed: f.data.seed || null, variant: f.data.variant === 'B' ? 'B' : 'A',
       url: f.data.path ? urlOf.get(f.data.path) || '' : '',
     })),
   });
@@ -240,6 +269,7 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     if (body.action === 'redeem') return await redeem(body);
     if (body.action === 'view') return await view(body);
+    if (body.action === 'signin') return await signin(body);
     const me = await caller(req);
     if (!me) return fail('Sign in to Proof first.', 401);
     if (body.action === 'invite') return await invite(me, body);

@@ -108,6 +108,9 @@ const PublicPhone = (() => {
   const params = () => new URLSearchParams(location.hash.split('?')[1] || '');
   const dark = () => { const t = params().get('theme') || 'auto'; return t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); };
   const viewer = { id: 'viewer', name: 'You', color: '#5f6368' };
+  let variant = '';
+  const ab = () => !!(data && data.campaign.ab);
+  const ver = () => (ab() ? (variant || (params().get('version') === 'B' ? 'B' : 'A')) : 'A');
 
   function shell() {
     const app = $('#app');
@@ -129,7 +132,7 @@ const PublicPhone = (() => {
     return seeds.get(a.id);
   }
   function source() {
-    const files = data.assets.slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.uploadedAt).localeCompare(String(b.uploadedAt)));
+    const files = data.assets.filter((a) => (a.variant === 'B' ? 'B' : 'A') === ver()).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.uploadedAt).localeCompare(String(b.uploadedAt)));
     const html = files.filter((a) => /html/.test(a.type) && texts.get(a.id)).pop();
     if (html) return { kind: 'html', html: cleanHTML(texts.get(html.id)), name: html.name, count: 1 };
     const imgs = files.filter((a) => /^image\//.test(a.type) && fileUrl(a));
@@ -147,11 +150,23 @@ const PublicPhone = (() => {
     if (!data) return;
     document.title = `${data.campaign.title || 'Email preview'} · Proof`;
     document.body.classList.toggle('phone-dark', dark());
-    if (gm && pick() === surface && $('.phone-host')) { gm.update(ctx()); return; }
+    if (gm && pick() === surface && $('.phone-host')) { gm.update(ctx()); abSwitch(); return; }
     surface = pick();
     const main = shell();
     main.innerHTML = '<div class="phone-host"></div>';
     gm = Gmail.mount(main.firstElementChild, ctx(), { view: params().get('view') === 'inbox' ? 'inbox' : 'message', openId: 'campaign' });
+    abSwitch();
+  }
+  // A/B test: a floating A | B switch over the email.
+  function abSwitch() {
+    let el = $('.ab-float');
+    if (!ab()) { if (el) el.remove(); return; }
+    if (!el) {
+      el = h('<div class="ab-float" role="radiogroup" aria-label="A/B version"><button type="button" role="radio" data-v="A">A</button><button type="button" role="radio" data-v="B">B</button></div>');
+      el.addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b && b.dataset.v !== ver()) { variant = b.dataset.v; gm.update(ctx()); abSwitch(); } });
+      $('#app').append(el);
+    }
+    el.querySelectorAll('[data-v]').forEach((b) => { const on = b.dataset.v === ver(); b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
   }
 
   async function refresh() {

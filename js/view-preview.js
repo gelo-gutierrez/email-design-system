@@ -11,6 +11,7 @@ const PreviewView = (() => {
   let unkey = null;
   let searchPop = null;
   let dragDepth = 0;
+  let shown = 'A'; // A/B version the device is showing
   const ui = () => Store.s.ui;
 
   function campaign() {
@@ -75,6 +76,7 @@ const PreviewView = (() => {
             <button type="button" class="seg-item" data-v="phone" role="radio">${icon('phone', 16)}<span>Phone</span></button>
           </div>
           <div class="pv-tools">
+            <div class="seg seg-ab" data-seg="ab" role="radiogroup" aria-label="A/B version" title="A/B test: switch versions" hidden><button type="button" class="seg-item" data-v="A" role="radio">A</button><button type="button" class="seg-item" data-v="B" role="radio">B</button></div>
             <div class="seg" data-seg="gview" role="radiogroup" aria-label="Gmail view"><button type="button" class="seg-item" data-v="inbox" role="radio">Inbox</button><button type="button" class="seg-item" data-v="message" role="radio">Email</button></div>
             <div class="seg" data-seg="theme" role="radiogroup" aria-label="Appearance"><button type="button" class="seg-item" data-v="light" role="radio" aria-label="Light mode" title="Light mode">${icon('sun', 16)}</button><button type="button" class="seg-item" data-v="dark" role="radio" aria-label="Dark mode" title="Dark mode">${icon('moon', 16)}</button></div>
             <button type="button" class="tool-btn${commentMode ? ' on' : ''}" data-comment aria-pressed="${commentMode}" title="Comment (C)">${icon('bubblePlus', 17)}<span>Comment</span></button>
@@ -117,7 +119,7 @@ const PreviewView = (() => {
     const c = campaign();
     const s = Store.designSource(c);
     const showingCopy = ui().previewSource === 'copy' || s.kind === 'copy';
-    const what = s.kind === 'html' ? `HTML · ${esc(s.name)}` : s.kind === 'images' ? `Uploaded design · ${plural(s.count, 'image')}` : '';
+    const what = (c.ab ? `Version ${Store.variant(c)} · ` : '') + (s.kind === 'html' ? `HTML · ${esc(s.name)}` : s.kind === 'images' ? `Uploaded design · ${plural(s.count, 'image')}` : '');
     const d = ui().device, dark = ui().dark;
     const note = dark ? (d === 'desktop' ? 'Gmail on the web keeps the email’s own colors in dark theme.' : 'Gmail for iOS inverts email colors in dark mode. Images stay as designed.') : '';
     root.querySelector('.pv-meta').innerHTML = `
@@ -137,12 +139,13 @@ const PreviewView = (() => {
     const old = stage.querySelector('.pv-empty-wrap');
     if (old) old.remove();
     const empty = isEmpty(campaign());
+    shown = Store.variant(campaign());
     root.classList.toggle('pv-is-empty', empty);
     if (empty) {
       stage.insertAdjacentHTML('beforeend', `<div class="pv-empty-wrap">
         <button type="button" class="pv-empty" data-upload>
           <span class="pv-empty-ic">${icon('upload', 24)}</span>
-          <span class="pv-empty-t">Upload design</span>
+          <span class="pv-empty-t">${campaign().ab ? `Upload version ${shown}` : 'Upload design'}</span>
           <span class="pv-empty-s">Click to add a file, or drag it here</span>
           <span class="pv-empty-f">PNG, JPG, GIF, WebP, SVG or HTML</span>
         </button>
@@ -180,7 +183,7 @@ const PreviewView = (() => {
     const c = campaign();
     if (!c || !api) return;
     const target = api.target();
-    Comments.attach(target, { campaignId: c.id, surface: ui().device, view: api.st.view, mode: commentMode, onChange: renderPanel });
+    Comments.attach(target, { campaignId: c.id, surface: ui().device, view: api.st.view, variant: Store.variant(c), mode: commentMode, onChange: renderPanel });
     updateHint(target);
   }
 
@@ -224,6 +227,10 @@ const PreviewView = (() => {
     set('device', ui().device);
     set('gview', gm ? gm.st.view : ui().gview);
     set('theme', ui().dark ? 'dark' : 'light');
+    const c = campaign();
+    const ab = root.querySelector('[data-seg="ab"]');
+    ab.hidden = !(c && c.ab);
+    set('ab', Store.variant(c));
   }
 
   function setCommentMode(onn) {
@@ -255,7 +262,9 @@ const PreviewView = (() => {
     const m = Store.comment(id);
     if (!m) return;
     if (m.resolved && !ui().showResolved) { ui().showResolved = true; Store.save(); }
-    if (ui().device !== m.surface) {
+    const c = campaign();
+    if (c && c.ab && (m.variant === 'B' ? 'B' : 'A') !== Store.variant(c)) Store.setVariant(c.id, m.variant === 'B' ? 'B' : 'A');
+    if (ui().device !== m.surface || Store.variant(c) !== shown) {
       ui().device = m.surface;
       ui().gview = m.view;
       Store.save();
@@ -294,13 +303,14 @@ const PreviewView = (() => {
         if (kind === 'gview' && gm) { gm.setView(v, 'campaign'); ui().gview = v; Store.save(); syncSegs(); }
         if (kind === 'theme') { const d = v === 'dark'; if (d !== ui().dark) { ui().dark = d; Store.save(); syncSegs(); drawMeta(); if (dev) dev.setDark(d); if (gm) gm.update({ dark: d }); } }
         if (kind === 'filter') { filter = v; renderPanel(); }
+        if (kind === 'ab' && v !== Store.variant(campaign())) { Store.setVariant(campaign().id, v); syncSegs(); drawMeta(); mountDevice(gm ? { view: gm.st.view, openId: gm.st.openId } : undefined); }
         return;
       }
       if (t.closest('[data-comment]')) { setCommentMode(!commentMode); return; }
       if (t.closest('[data-panel]')) { setPanel(!panelOpen); return; }
       if (t.closest('[data-edit]')) { Peek.open(campaign().id); return; }
       if (t.closest('[data-phone]')) { PhoneShare.open(); return; }
-      if (t.closest('[data-upload]')) { Uploads.pick(campaign().id); return; }
+      if (t.closest('[data-upload]')) { Uploads.pick(campaign().id, null, { variant: Store.variant(campaign()) }); return; }
       if (t.closest('[data-source]')) { ui().previewSource = ui().previewSource === 'copy' ? 'design' : 'copy'; Store.save(); drawMeta(); mountDevice(gm ? { view: gm.st.view, openId: gm.st.openId } : undefined); return; }
       if (t.closest('[data-expand]')) { openFull(); return; }
       const item = t.closest('[data-cid]');
@@ -347,7 +357,7 @@ const PreviewView = (() => {
       e.preventDefault();
       dragDepth = 0;
       stage.classList.remove('dropping');
-      Uploads.add(Array.from(e.dataTransfer.files), campaign().id);
+      Uploads.add(Array.from(e.dataTransfer.files), campaign().id, { variant: Store.variant(campaign()) });
     });
   }
 

@@ -201,11 +201,18 @@ const Store = {
     return this.s.campaigns.filter((c) => c.brandId === bid).sort((a, b) => (a.sendDate + (a.sendTime || '')).localeCompare(b.sendDate + (b.sendTime || '')) || a.title.localeCompare(b.title));
   },
   byDate(date, brandId) { return this.campaigns(brandId).filter((c) => c.sendDate === date); },
-  assets(campaignId) { return this.s.assets.filter((a) => a.campaignId === campaignId).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.uploadedAt.localeCompare(b.uploadedAt)); },
-  brandAssets(brandId) { const bid = brandId || this.s.activeBrandId; return this.s.assets.filter((a) => a.brandId === bid); },
+  // Design files only. Visual-direction attachments (ref) are notes for the designer: see refs().
+  assets(campaignId) { return this.s.assets.filter((a) => a.campaignId === campaignId && !a.ref).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.uploadedAt.localeCompare(b.uploadedAt)); },
+  refs(campaignId) { return this.s.assets.filter((a) => a.campaignId === campaignId && a.ref).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.uploadedAt.localeCompare(b.uploadedAt)); },
+  brandAssets(brandId) { const bid = brandId || this.s.activeBrandId; return this.s.assets.filter((a) => a.brandId === bid && !a.ref); },
+  /** A/B test: which version this browser is showing for a campaign ('A' when there's no test). */
+  variant(c) { return c && c.ab && ((this.s.ui.variants || {})[c.id] === 'B') ? 'B' : 'A'; },
+  setVariant(campaignId, v) { this.s.ui.variants = Object.assign({}, this.s.ui.variants, { [campaignId]: v === 'B' ? 'B' : 'A' }); this.save(); }, // each view redraws itself
+  /** The design files of one version. Without an A/B test only version A's files count. */
+  versionAssets(c, v) { const want = v || this.variant(c); return this.assets(c.id).filter((a) => (a.variant === 'B' ? 'B' : 'A') === want); },
   designSource(c) {
     if (!c) return { kind: 'copy', count: 0 };
-    const files = this.assets(c.id).filter((a) => Files.url(a.id));
+    const files = this.versionAssets(c).filter((a) => Files.url(a.id));
     const html = files.filter((a) => /html/.test(a.type)).pop();
     const imgs = files.filter((a) => /^image\//.test(a.type));
     if (html) return { kind: 'html', html: Files.text(html.id), name: html.name, count: 1 };
@@ -344,11 +351,12 @@ const Store = {
 /* ---------- Upload pipeline ---------- */
 const Uploads = {
   ACCEPT: 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml,.html,.htm',
-  pick(campaignId, cb) {
+  /** o: { ref } any file type, kept as a visual-direction attachment; { variant: 'A'|'B' } A/B version */
+  pick(campaignId, cb, o = {}) {
     const input = document.getElementById('file-input');
-    input.accept = this.ACCEPT;
+    input.accept = o.ref ? '' : this.ACCEPT;
     input.value = '';
-    input.onchange = async () => { const files = Array.from(input.files || []); if (files.length) { const added = await this.add(files, campaignId); if (cb) cb(added); } };
+    input.onchange = async () => { const files = Array.from(input.files || []); if (files.length) { const added = await this.add(files, campaignId, o); if (cb) cb(added); } };
     input.click();
   },
   isAccepted(f) { return /^image\/(png|jpeg|gif|webp|svg\+xml)$/.test(f.type) || /\.html?$/i.test(f.name); },
@@ -362,13 +370,13 @@ const Uploads = {
       img.src = u;
     });
   },
-  async add(fileList, campaignId) {
+  async add(fileList, campaignId, o = {}) {
     const c = Store.campaign(campaignId);
     if (!c) { toast('Choose a campaign first.'); return []; }
-    const files = fileList.filter((f) => this.isAccepted(f));
+    const files = o.ref ? fileList : fileList.filter((f) => this.isAccepted(f));
     const skipped = fileList.length - files.length;
     const added = [];
-    let order = Store.assets(campaignId).length;
+    let order = (o.ref ? Store.refs(campaignId) : Store.assets(campaignId)).length;
     for (const f of files) {
       const type = f.type || (/\.html?$/i.test(f.name) ? 'text/html' : 'application/octet-stream');
       const blob = f.type ? f : new Blob([await f.arrayBuffer()], { type });
@@ -382,13 +390,15 @@ const Uploads = {
       const d = await this.dims(blob);
       const a = { id, brandId: c.brandId, campaignId, name: f.name, type, size: f.size, width: d.width || null, height: d.height || null, uploadedAt: new Date().toISOString(), uploadedBy: Store.meId, order: order++ };
       if (path) a.path = path;
+      if (o.ref) a.ref = true;
+      if (o.variant === 'B') a.variant = 'B';
       Store.s.assets.push(a);
       added.push(a);
     }
     if (added.length) {
       Store.log('upload', { brandId: c.brandId, campaignId, count: added.length });
       Store.commit('assets');
-      toast(`Uploaded ${plural(added.length, 'file')} to ${c.title || 'Untitled'}`, { icon: 'check' });
+      toast(o.ref ? `Added ${plural(added.length, 'file')} to the visual direction` : `Uploaded ${plural(added.length, 'file')} to ${c.title || 'Untitled'}${o.variant ? ` · Version ${o.variant}` : ''}`, { icon: 'check' });
     }
     if (skipped) toast(`${plural(skipped, 'file')} skipped. Use PNG, JPG, GIF, WebP, SVG or HTML.`);
     return added;

@@ -37,21 +37,29 @@ const SignIn = {
             ${sentTo ? `
             <div class="si-titles">
               <h1>Check your email</h1>
-              <p class="si-sub">We sent a sign-in link to <b>${esc(sentTo)}</b>. Open it on this device to get into Proof.</p>
+              <p class="si-sub">If <b>${esc(sentTo)}</b> is on a Proof team, a sign-in link is on its way. Open it on this device.</p>
             </div>
           </div>
-          <button type="button" class="si-btn" data-again>Use a different email</button>` : Cloud.emailSignIn ? `
+          <ul class="si-tips">
+            ${tip('envelope', 'Nothing yet?', 'It can take a minute. Check your spam folder too.')}
+            ${tip('users', 'Not on a team any more?', 'Proof only signs in people on a brand’s team. Ask a brand admin to invite you again.')}
+          </ul>
+          <button type="button" class="si-btn ghost" data-again>Use a different email</button>` : Cloud.emailSignIn ? `
             <div class="si-titles">
               <h1>Sign in to Proof</h1>
-              <p class="si-sub">New here? Open the invite link your teammate sent you. Already on a team? We’ll email you a sign-in link.</p>
+              <p class="si-sub">Enter your email and we’ll send you a sign-in link. No password needed.</p>
             </div>
           </div>
           <form class="si-form" novalidate>
             <label class="sr-only" for="gate-email">Email</label>
-            <input class="si-input" id="gate-email" type="email" autocomplete="email" placeholder="you@studio.com" required>
+            <input class="si-input" id="gate-email" type="email" autocomplete="email" inputmode="email" placeholder="you@company.com" required>
             <p class="si-err" role="alert" ${o.error ? '' : 'hidden'}>${esc(o.error || '')}</p>
             <button type="submit" class="si-btn">Email me a sign-in link</button>
-          </form>` : `
+          </form>
+          <ul class="si-tips">
+            ${tip('envelope', 'New to the team?', 'Open the invite link a brand admin sent you.')}
+            ${tip('users', 'Not on a team any more?', 'A brand admin needs to invite you again.')}
+          </ul>` : `
             <div class="si-titles">
               <h1>Sign in to Proof</h1>
               <p class="si-sub">Proof signs you in with a private link, no password.</p>
@@ -387,12 +395,25 @@ const PhoneView = (() => {
     cid = c.id;
     main.innerHTML = '<div class="phone-host"></div>';
     gm = Gmail.mount(main.firstElementChild, ctx(c), { view: share().view === 'inbox' ? 'inbox' : 'message', openId: 'campaign' });
+    abSwitch(c);
   }
   function update() {
     const c = target();
     if (!c || !gm || c.id !== cid || pick() !== surface) { render(main); return; }
     document.body.classList.toggle('phone-dark', dark());
     gm.update(ctx(c));
+    abSwitch(c);
+  }
+  // A/B test: a floating A | B switch over the email.
+  function abSwitch(c) {
+    let el = main.querySelector('.ab-float');
+    if (!c.ab) { if (el) el.remove(); return; }
+    if (!el) {
+      el = h('<div class="ab-float" role="radiogroup" aria-label="A/B version"><button type="button" role="radio" data-v="A">A</button><button type="button" role="radio" data-v="B">B</button></div>');
+      el.addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); const cc = target(); if (b && cc && b.dataset.v !== Store.variant(cc)) { Store.setVariant(cc.id, b.dataset.v); gm.update(ctx(cc)); abSwitch(cc); } });
+      main.append(el);
+    }
+    el.querySelectorAll('[data-v]').forEach((b) => { const on = b.dataset.v === Store.variant(c); b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
   }
   window.addEventListener('resize', debounce(() => { if (App.route === 'phone' && pick() !== surface) render(main); }, 200));
   return { render, update, destroy() { document.body.classList.remove('phone-dark'); gm = null; } };
@@ -403,7 +424,7 @@ const LinkDialog = {
   /** o: { title, lead, link, note, qr } */
   open(o) {
     const content = h('<div class="bd ld"></div>');
-    const m = Modal.open({ content, className: 'upload', label: o.title });
+    const m = Modal.open({ content, className: 'upload ld-modal', label: o.title });
     content.innerHTML = `
       <header class="upd-head"><h2>${esc(o.title)}</h2><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x', 17)}</button></header>
       ${o.lead ? `<p class="ld-lead">${o.lead}</p>` : ''}

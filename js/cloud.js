@@ -57,8 +57,8 @@ const Cloud = (() => {
     key: 'sb_publishable_aOp3mM3xws5l5kHkIKF16g_VrcImcCw',
   };
   const FN = `${CONFIG.url}/functions/v1/proof`;
-  // Email sign-in links need the Supabase Site URL set to this site; until then Proof uses its own links.
-  const EMAIL_SIGN_IN = false;
+  // People still on a brand's team can email themselves a sign-in link (the server checks).
+  const EMAIL_SIGN_IN = true;
   /* ---------- Network: never wait forever ---------- */
   // Every request gives up after a while (uploads get longer), so a bad connection shows an error
   // instead of a button that stays greyed out.
@@ -205,12 +205,10 @@ const Cloud = (() => {
     return 'ok';
   }
 
+  /** Asks the server to email a sign-in link. It only sends one if the email is on a team. */
   async function sendLink(email) {
-    const { error } = await st.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: `${location.origin}/` } });
-    if (!error) return null;
-    if (/signups? not allowed|not allowed for otp|user not found/i.test(error.message)) return 'That email hasn’t been invited to Proof yet. Ask a team admin to invite you.';
-    if (/rate limit|too many/i.test(error.message)) return 'Too many sign-in emails were sent. Wait a few minutes, then try again.';
-    return error.message;
+    const r = await call({ action: 'signin', email });
+    return r.error || null;
   }
   async function signOut() { if (st.auth) await within(st.auth.signOut(), 8000).catch(() => {}); try { localStorage.removeItem(st.auth.storageKey); } catch (e) { /* gone already */ } location.reload(); }
 

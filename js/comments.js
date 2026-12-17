@@ -15,11 +15,13 @@ const Comments = (() => {
   let threadPop = null;
   let openId = null;
 
+  const ver = (m) => (m.variant === 'B' ? 'B' : 'A');
+  const abOf = (m) => { const c = Store.campaign(m.campaignId); return c && c.ab ? ` · Version ${ver(m)}` : ''; };
   const visible = () => {
     if (!ctx) return [];
     const showResolved = Store.s.ui.showResolved;
     return Store.comments(ctx.campaignId)
-      .filter((m) => m.surface === ctx.surface && m.view === ctx.view && (showResolved || !m.resolved))
+      .filter((m) => m.surface === ctx.surface && m.view === ctx.view && ver(m) === (ctx.variant || 'A') && (showResolved || !m.resolved))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   };
 
@@ -29,7 +31,7 @@ const Comments = (() => {
     ctx = Object.assign({}, c, { target });
     if (openId) {
       const m = Store.comment(openId);
-      if (!m || !target || m.surface !== ctx.surface || m.view !== ctx.view || m.campaignId !== ctx.campaignId) { if (threadPop) threadPop.close('context'); }
+      if (!m || !target || m.surface !== ctx.surface || m.view !== ctx.view || ver(m) !== (ctx.variant || 'A') || m.campaignId !== ctx.campaignId) { if (threadPop) threadPop.close('context'); }
     }
     if (!target) return;
     layer = document.createElement('div');
@@ -157,7 +159,7 @@ const Comments = (() => {
       const d = draft;
       draft = null;
       if (d) { d.pin.remove(); if (d.region) d.region.remove(); d.pop.close('submit'); }
-      const m = Store.addComment({ campaignId: ctx.campaignId, surface: ctx.surface, view: ctx.view, x: pos.x, y: pos.y, w: pos.w, h: pos.h, text, mentions: Mention.ids(text, brandOf()) });
+      const m = Store.addComment({ campaignId: ctx.campaignId, surface: ctx.surface, view: ctx.view, ...(ctx.variant === 'B' ? { variant: 'B' } : {}), x: pos.x, y: pos.y, w: pos.w, h: pos.h, text, mentions: Mention.ids(text, brandOf()) });
       requestAnimationFrame(() => { const p = layer && layer.querySelector(`.cm-pin[data-id="${m.id}"]`); if (p) p.classList.add('just'); });
     });
     const pop = Pop.open(anchorPin, box, { placement: 'right-start', offset: 12, className: 'pop-cm', onClose: () => cancelDraft(true) });
@@ -198,7 +200,7 @@ const Comments = (() => {
     const viewer = Store.viewer();
     box.innerHTML = `
       <div class="cm-th-head">
-        <span class="cm-th-title">${SURFACE[m.surface]} · ${VIEW[m.view]}${m.w > 0 ? ' · Area' : ''}</span>
+        <span class="cm-th-title">${SURFACE[m.surface]} · ${VIEW[m.view]}${abOf(m)}${m.w > 0 ? ' · Area' : ''}</span>
         <div class="cm-th-acts">
           <button type="button" class="icon-btn sm cm-resolve${m.resolved ? ' on' : ''}" data-a="resolve" aria-label="${m.resolved ? 'Reopen' : 'Resolve'}" title="${m.resolved ? 'Reopen' : 'Resolve'}">${icon(m.resolved ? 'checkCircle' : 'check', 17)}</button>
           <button type="button" class="icon-btn sm" data-a="more" aria-label="Thread options">${icon('more', 17)}</button>
@@ -377,7 +379,7 @@ const Comments = (() => {
       return `<button type="button" class="pvc-item${m.id === openId ? ' on' : ''}${m.resolved ? ' resolved' : ''}" data-cid="${m.id}">
         <div class="pvc-item-h">${avatar(u, 22)}<span class="pvc-name">${esc(u.name)}</span><span class="pvc-time">${esc(Dates.relative(m.createdAt))}</span>${m.resolved ? `<span class="pvc-res">${icon('checkCircle', 15)}</span>` : ''}</div>
         <p class="pvc-text">${Mention.render(m.text, m.brandId)}</p>
-        <div class="pvc-item-f"><span class="pvc-where">${icon(m.surface === 'desktop' ? 'display' : m.surface === 'tablet' ? 'tablet' : 'phone', 13)}${SURFACE[m.surface]} · ${VIEW[m.view]}</span>${m.replies.length ? `<span>${plural(m.replies.length, 'reply', 'replies')}</span>` : ''}${reacts.map(([e, a]) => `<span class="pvc-re">${e} ${a.length}</span>`).join('')}</div>
+        <div class="pvc-item-f"><span class="pvc-where">${icon(m.surface === 'desktop' ? 'display' : m.surface === 'tablet' ? 'tablet' : 'phone', 13)}${SURFACE[m.surface]} · ${VIEW[m.view]}${abOf(m)}</span>${m.replies.length ? `<span>${plural(m.replies.length, 'reply', 'replies')}</span>` : ''}${reacts.map(([e, a]) => `<span class="pvc-re">${e} ${a.length}</span>`).join('')}</div>
       </button>`;
     }).join('');
   }
