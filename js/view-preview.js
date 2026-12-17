@@ -310,7 +310,7 @@ const PreviewView = (() => {
         DatePop.open(dateBtn, campaign().sendDate, (d) => {
           const list = Store.byDate(d);
           if (list.length === 1) select(list[0].id);
-          else if (list.length > 1) Menu.open(dateBtn, list.map((c) => ({ html: `<i class="dot st-${c.status}"></i><span class="menu-label">${esc(c.title || 'Untitled')}</span>`, onSelect: () => select(c.id) })), { toggle: false });
+          else if (list.length > 1) Menu.open(dateBtn, list.map((c) => ({ html: `<span class="menu-label">${esc(c.title || 'Untitled')}</span>${pill(c.status)}`, onSelect: () => select(c.id) })), { toggle: false });
           else toast(`Nothing scheduled on ${Dates.short(d)}`, { action: { label: 'Create', fn: () => CampaignModal.open(d, null, { isNew: true }) } });
         }, { marked: markedDates(), placement: 'bottom-start' });
       }

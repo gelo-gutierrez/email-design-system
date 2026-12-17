@@ -140,10 +140,12 @@ const Comments = (() => {
     }
     layer.append(pin);
     const box = h(`<form class="cm-compose" autocomplete="off">
-      <div class="cm-compose-row"><textarea rows="1" placeholder="Add a comment" aria-label="Comment"></textarea><button type="submit" class="cm-send" disabled aria-label="Post comment">${icon('arrowUp', 16)}</button></div>
+      <div class="cm-compose-row"><textarea rows="1" placeholder="Add a comment · @ to mention" aria-label="Comment"></textarea><button type="submit" class="cm-send" disabled aria-label="Post comment">${icon('arrowUp', 16)}</button></div>
       <div class="cm-compose-foot">${avatar(u, 16)}<span>${esc(u.name)}</span><span class="dot">·</span><span>${pos.w > 0 ? 'Area comment' : 'Pinned comment'}</span><span class="cm-kbd">Return to post</span></div>
     </form>`);
     const ta = box.querySelector('textarea');
+    const brandOf = () => { const c = ctx && Store.campaign(ctx.campaignId); return c && c.brandId; };
+    Mention.attach(ta, brandOf);
     const send = box.querySelector('.cm-send');
     ta.addEventListener('input', () => { autosize(ta); send.disabled = !ta.value.trim(); draft && draft.pop.reposition(); });
     ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); box.requestSubmit(); } });
@@ -155,7 +157,7 @@ const Comments = (() => {
       const d = draft;
       draft = null;
       if (d) { d.pin.remove(); if (d.region) d.region.remove(); d.pop.close('submit'); }
-      const m = Store.addComment({ campaignId: ctx.campaignId, surface: ctx.surface, view: ctx.view, x: pos.x, y: pos.y, w: pos.w, h: pos.h, text });
+      const m = Store.addComment({ campaignId: ctx.campaignId, surface: ctx.surface, view: ctx.view, x: pos.x, y: pos.y, w: pos.w, h: pos.h, text, mentions: Mention.ids(text, brandOf()) });
       requestAnimationFrame(() => { const p = layer && layer.querySelector(`.cm-pin[data-id="${m.id}"]`); if (p) p.classList.add('just'); });
     });
     const pop = Pop.open(anchorPin, box, { placement: 'right-start', offset: 12, className: 'pop-cm', onClose: () => cancelDraft(true) });
@@ -181,7 +183,7 @@ const Comments = (() => {
     return `<div class="cm-msg" data-mid="${item.id}">
       <div class="cm-msg-h">${avatar(u, 24)}<span class="cm-name">${esc(u.name)}</span><span class="cm-time">${esc(Dates.relative(item.createdAt))}${item.edited ? ' · Edited' : ''}</span>
         ${item.authorId === viewer.id ? `<button type="button" class="icon-btn xs cm-msg-more" data-a="msgmore" data-mid="${item.id}" aria-label="Message options">${icon('more', 16)}</button>` : ''}</div>
-      <div class="cm-text">${esc(item.text).replace(/\n/g, '<br>')}</div>
+      <div class="cm-text">${Mention.render(item.text, m.brandId).replace(/\n/g, '<br>')}</div>
       <div class="cm-reacts${reacts.length ? ' has' : ''}">${reacts.map(([e, a]) => `<button type="button" class="cm-react${a.includes(viewer.id) ? ' mine' : ''}" data-a="react" data-e="${e}" data-mid="${item.id}" title="${esc(a.map((id) => Store.user(id).name).join(', '))}">${e}<span>${a.length}</span></button>`).join('')}<button type="button" class="cm-react add" data-a="addreact" data-mid="${item.id}" aria-label="Add reaction">${icon('smile', 15)}</button></div>
     </div>`;
   }
@@ -205,9 +207,10 @@ const Comments = (() => {
       </div>
       ${m.resolved ? `<div class="cm-resolved-note">${icon('checkCircle', 14)} Resolved</div>` : ''}
       <div class="cm-th-body">${msgHTML(m, m)}${m.replies.map((r) => msgHTML(m, r)).join('')}</div>
-      <form class="cm-th-reply" autocomplete="off">${avatar(viewer, 24)}<textarea rows="1" placeholder="Reply" aria-label="Reply"></textarea><button type="submit" class="cm-send" ${prevText.trim() ? '' : 'disabled'} aria-label="Send reply">${icon('arrowUp', 16)}</button></form>`;
+      <form class="cm-th-reply" autocomplete="off">${avatar(viewer, 24)}<textarea rows="1" placeholder="Reply · @ to mention" aria-label="Reply"></textarea><button type="submit" class="cm-send" ${prevText.trim() ? '' : 'disabled'} aria-label="Send reply">${icon('arrowUp', 16)}</button></form>`;
     const ta = box.querySelector('.cm-th-reply textarea');
     ta.value = prevText;
+    Mention.attach(ta, () => m.brandId);
     autosize(ta);
     if (hadFocus) ta.focus({ preventScroll: true });
     const body = box.querySelector('.cm-th-body');
@@ -259,15 +262,16 @@ const Comments = (() => {
         const text = ta.value.trim();
         if (!text) return;
         ta.value = '';
-        m.replies.push({ id: uid('r'), authorId: Store.viewer().id, text, createdAt: new Date().toISOString(), reactions: {} });
-        Store.log('reply', { brandId: m.brandId, campaignId: m.campaignId, ref: m.id, text: text.slice(0, 140) });
+        const mentions = Mention.ids(text, m.brandId);
+        m.replies.push({ id: uid('r'), authorId: Store.viewer().id, text, mentions, createdAt: new Date().toISOString(), reactions: {} });
+        Store.log('reply', { brandId: m.brandId, campaignId: m.campaignId, ref: m.id, text: text.slice(0, 140), mentions });
         Store.commit('comments');
         requestAnimationFrame(() => { const t = wrap.querySelector('.cm-th-reply textarea'); if (t) t.focus({ preventScroll: true }); });
       }
       if (f.classList.contains('cm-edit')) {
         const text = f.querySelector('textarea').value.trim();
         const item = findItem(m, f.dataset.mid);
-        if (item && text) { item.text = text; item.edited = true; Store.commit('comments'); } else drawThread();
+        if (item && text) { item.text = text; item.mentions = Mention.ids(text, m.brandId); item.edited = true; Store.commit('comments'); } else drawThread();
       }
     });
     wrap.addEventListener('click', (e) => {
@@ -321,6 +325,7 @@ const Comments = (() => {
     const f = h(`<form class="cm-edit" data-mid="${mid}"><textarea rows="1">${esc(item.text)}</textarea><div class="cm-edit-acts"><button type="button" class="btn btn-ghost sm" data-cancel>Cancel</button><button type="submit" class="btn btn-primary sm">Save</button></div></form>`);
     node.replaceWith(f);
     const ta = f.querySelector('textarea');
+    Mention.attach(ta, () => m.brandId);
     autosize(ta);
     ta.focus();
     ta.setSelectionRange(ta.value.length, ta.value.length);
@@ -371,7 +376,7 @@ const Comments = (() => {
       const reacts = Object.entries(m.reactions || {}).filter(([, a]) => a.length);
       return `<button type="button" class="pvc-item${m.id === openId ? ' on' : ''}${m.resolved ? ' resolved' : ''}" data-cid="${m.id}">
         <div class="pvc-item-h">${avatar(u, 22)}<span class="pvc-name">${esc(u.name)}</span><span class="pvc-time">${esc(Dates.relative(m.createdAt))}</span>${m.resolved ? `<span class="pvc-res">${icon('checkCircle', 15)}</span>` : ''}</div>
-        <p class="pvc-text">${esc(m.text)}</p>
+        <p class="pvc-text">${Mention.render(m.text, m.brandId)}</p>
         <div class="pvc-item-f"><span class="pvc-where">${icon(m.surface === 'desktop' ? 'display' : m.surface === 'tablet' ? 'tablet' : 'phone', 13)}${SURFACE[m.surface]} · ${VIEW[m.view]}</span>${m.replies.length ? `<span>${plural(m.replies.length, 'reply', 'replies')}</span>` : ''}${reacts.map(([e, a]) => `<span class="pvc-re">${e} ${a.length}</span>`).join('')}</div>
       </button>`;
     }).join('');
@@ -379,3 +384,150 @@ const Comments = (() => {
 
   return { attach, refresh, setMode, reveal, close, detach, openThread, panelItems, get openId() { return openId; }, SURFACE, VIEW };
 })();
+
+/* ==========================================================================
+   @mentions: type @ in any comment box to pick a teammate.
+   Stored as plain "@Full Name" text plus a mentions: [userId] list.
+   ========================================================================== */
+const Mention = {
+  /** Teammates on the brand, you last. */
+  people(brandId) {
+    if (!brandId) return [];
+    return Store.members(brandId).sort((a, z) => (a.id === Store.meId) - (z.id === Store.meId));
+  },
+  /** Longest names first, so "@Maya Chen" wins over "@Maya". */
+  named(brandId) { return this.people(brandId).filter((u) => u.name && u.name !== 'Former member').sort((a, z) => z.name.length - a.name.length); },
+  /** Ids of the people a text mentions. */
+  ids(text, brandId) {
+    const t = String(text || '');
+    const out = [];
+    let rest = t;
+    this.named(brandId).forEach((u) => {
+      const re = new RegExp(`(^|[^\\w@])@${u.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w])`, 'i');
+      if (re.test(rest)) { out.push(u.id); rest = rest.replace(re, '$1'); }
+    });
+    return out;
+  },
+  /** Escaped text with each @mention highlighted. */
+  render(text, brandId) {
+    let html = esc(text || '');
+    const people = this.named(brandId);
+    if (!people.length || html.indexOf('@') < 0) return html;
+    const marks = [];
+    people.forEach((u) => {
+      const name = esc(u.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      html = html.replace(new RegExp(`(^|[^\\w@])@(${name})(?![\\w])`, 'gi'), (all, pre, nm) => {
+        marks.push(`<span class="mention${u.id === Store.meId ? ' me' : ''}" title="${esc(u.email || u.name)}">@${nm}</span>`);
+        return `${pre}\u0000${marks.length - 1}\u0000`;
+      });
+    });
+    return html.replace(/\u0000(\d+)\u0000/g, (_, i) => marks[+i]);
+  },
+
+  attach(ta, brandOf) {
+    if (!ta || ta._mention) return;
+    ta._mention = true;
+    ta.setAttribute('aria-autocomplete', 'list');
+    let box = null, list = [], active = 0, at = -1, raf = 0;
+    const listId = uid('mn');
+    const find = () => {
+      if (ta.selectionStart !== ta.selectionEnd) return null;
+      const before = ta.value.slice(0, ta.selectionStart);
+      const m = before.match(/(^|[\s([{"'])@([^\s@]{0,24}(?: [^\s@]{0,24})?)$/);
+      return m ? { at: before.length - m[2].length - 1, q: m[2] } : null;
+    };
+    const match = (q) => {
+      const people = this.people(brandOf());
+      const n = Search.norm(q).trim();
+      if (!n) return people.slice(0, 8);
+      const words = n.split(/\s+/);
+      return people.map((u) => {
+        const name = Search.norm(u.name);
+        const parts = name.split(/\s+/);
+        const email = Search.norm(u.email || '');
+        let s = 0;
+        if (name.startsWith(n)) s = 3;
+        else if (words.every((w) => parts.some((p) => p.startsWith(w)))) s = 2;
+        else if (email.startsWith(n.replace(/\s+/g, ''))) s = 1;
+        return { u, s };
+      }).filter((x) => x.s).sort((a, z) => z.s - a.s).map((x) => x.u).slice(0, 8);
+    };
+    const place = () => {
+      if (!box) return;
+      if (!ta.isConnected) { close(); return; }
+      const r = ta.getBoundingClientRect();
+      const bh = box.offsetHeight;
+      const below = r.bottom + 6 + bh < window.innerHeight - 8;
+      box.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - box.offsetWidth - 8))}px`;
+      box.style.top = `${below ? r.bottom + 6 : Math.max(8, r.top - 6 - bh)}px`;
+      raf = requestAnimationFrame(place);
+    };
+    const draw = () => {
+      box.innerHTML = list.map((u, i) => `<div class="mn-i${i === active ? ' on' : ''}" role="option" id="${listId}-${i}" aria-selected="${i === active}" data-i="${i}">${avatar(u, 24)}<span class="mn-t"><b>${esc(u.name)}${u.id === Store.meId ? ' <span>(you)</span>' : ''}</b><span>${esc(u.email || u.role || '')}</span></span></div>`).join('');
+      ta.setAttribute('aria-activedescendant', `${listId}-${active}`);
+      const on = box.querySelector('.mn-i.on');
+      if (on) on.scrollIntoView({ block: 'nearest' });
+    };
+    const open = () => {
+      if (box) return;
+      box = h(`<div class="mn" role="listbox" id="${listId}" aria-label="Mention a teammate"></div>`);
+      document.body.append(box);
+      box.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); // keep the caret in the text box
+        const it = e.target.closest('[data-i]');
+        if (it) pick(list[+it.dataset.i]);
+      });
+      box.addEventListener('pointermove', (e) => {
+        const it = e.target.closest('[data-i]');
+        if (it && +it.dataset.i !== active) { active = +it.dataset.i; draw(); }
+      });
+      ta.setAttribute('aria-expanded', 'true');
+      ta.setAttribute('aria-controls', listId);
+    };
+    const close = () => {
+      cancelAnimationFrame(raf);
+      if (box) { box.remove(); box = null; }
+      at = -1;
+      ta.setAttribute('aria-expanded', 'false');
+      ta.removeAttribute('aria-activedescendant');
+    };
+    const update = () => {
+      const f = find();
+      if (!f) { close(); return; }
+      const l = match(f.q);
+      if (!l.length) { close(); return; }
+      const same = box && at === f.at && l.length === list.length && l.every((u, i) => list[i] === u || list[i].id === u.id);
+      at = f.at;
+      if (!same) active = 0;
+      list = l;
+      open();
+      draw();
+      cancelAnimationFrame(raf);
+      place();
+    };
+    const pick = (u) => {
+      if (!u || at < 0) return;
+      const v = ta.value;
+      const end = ta.selectionStart;
+      const ins = `@${u.name} `;
+      ta.value = v.slice(0, at) + ins + v.slice(end);
+      const caret = at + ins.length;
+      ta.setSelectionRange(caret, caret);
+      close();
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      ta.focus({ preventScroll: true });
+    };
+    // Capture phase, so Enter picks a person instead of posting the comment.
+    ta.addEventListener('keydown', (e) => {
+      if (!box || e.isComposing) return;
+      const k = e.key;
+      if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); e.stopImmediatePropagation(); active = (active + (k === 'ArrowDown' ? 1 : -1) + list.length) % list.length; draw(); return; }
+      if ((k === 'Enter' && !e.shiftKey) || k === 'Tab') { e.preventDefault(); e.stopImmediatePropagation(); pick(list[active]); return; }
+      if (k === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); }
+    }, true);
+    ta.addEventListener('input', update);
+    ta.addEventListener('click', update);
+    ta.addEventListener('keyup', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') update(); });
+    ta.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== ta) close(); }, 120));
+  },
+};

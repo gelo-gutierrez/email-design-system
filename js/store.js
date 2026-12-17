@@ -298,7 +298,7 @@ const Store = {
     const c = this.campaign(data.campaignId);
     const m = Object.assign({ id: uid('m'), brandId: c && c.brandId, authorId: this.meId, createdAt: new Date().toISOString(), resolved: false, replies: [], reactions: {} }, data);
     this.s.comments.push(m);
-    this.log('comment', { brandId: m.brandId, campaignId: m.campaignId, ref: m.id, text: String(m.text || '').slice(0, 140) });
+    this.log('comment', { brandId: m.brandId, campaignId: m.campaignId, ref: m.id, text: String(m.text || '').slice(0, 140), mentions: m.mentions || [] });
     this.commit('comments');
     return m;
   },

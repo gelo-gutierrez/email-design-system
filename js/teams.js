@@ -243,6 +243,8 @@ const Notify = {
       join: `joined the ${brand} team`,
       added: `added ${Store.user(a.ref).name} to ${brand}`,
     }[a.type];
+    const mentioned = (a.type === 'comment' || a.type === 'reply') && Array.isArray(a.mentions) && a.mentions.includes(Store.meId);
+    if (mentioned) return { who, what: `mentioned you on ${title}`, title, brand, mention: true };
     return what ? { who, what, title, brand } : null;
   },
   list() { return Store.s.activity.filter((a) => a.actor !== Store.meId && Store.isMember(a.brandId) && this.describe(a)); },
@@ -269,7 +271,7 @@ const Notify = {
           const unread = a.at > since;
           return `<button type="button" class="nt-i${unread ? ' unread' : ''}" data-n="${esc(a.id)}">
             ${avatar(u, 32)}
-            <span class="nt-t"><span class="nt-l"><b>${esc(n.who)}</b> ${esc(n.what)}</span>${a.text ? `<span class="nt-q">${esc(a.text)}</span>` : ''}<span class="nt-m">${esc(n.brand)} · ${esc(Dates.relative(a.at))}</span></span>
+            <span class="nt-t"><span class="nt-l"><b>${esc(n.who)}</b> ${esc(n.what)}</span>${a.text ? `<span class="nt-q">${Mention.render(a.text, a.brandId)}</span>` : ''}<span class="nt-m">${esc(n.brand)} · ${esc(Dates.relative(a.at))}</span></span>
             ${unread ? '<i class="nt-dot" aria-label="Unread"></i>' : ''}
           </button>`;
         }).join('') : `<div class="nt-empty">${icon('bell', 26)}<b>You’re all caught up</b><span>Comments, new tasks and uploads from your teams show up here.</span></div>`}</div>`;

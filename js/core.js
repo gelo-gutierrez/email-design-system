@@ -172,7 +172,9 @@ const PRIORITIES = [
 ];
 const statusLabel = (id) => (STATUSES.find((s) => s.id === id) || STATUSES[0]).label;
 const priorityLabel = (id) => (PRIORITIES.find((s) => s.id === id) || PRIORITIES[1]).label;
-const pill = (id) => `<span class="pill st-${esc(id)}"><i></i>${esc(statusLabel(id))}</span>`;
+const pill = (id) => `<span class="pill st-${esc(id)}">${esc(statusLabel(id))}</span>`;
+/** Status as plain coloured text (no dot), for small meta lines. */
+const stText = (id) => `<span class="st-t st-${esc(id)}">${esc(statusLabel(id))}</span>`;
 const prio = (id) => `<span class="prio pr-${esc(id)}"><i></i>${esc(priorityLabel(id))}</span>`;
 
 /* ---------- Popovers ---------- */

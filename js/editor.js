@@ -207,7 +207,7 @@ const CampaignModal = {
       content.querySelector('.cmd-date').textContent = Dates.fmt(c.sendDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
       const list = Store.byDate(c.sendDate);
       const tabs = content.querySelector('.cmd-tabs');
-      tabs.innerHTML = `${list.map((x) => `<button type="button" class="cmd-tab${x.id === curId ? ' on' : ''}" data-tab="${x.id}" role="tab"><i class="dot st-${x.status}"></i>${esc(x.title || 'Untitled')}</button>`).join('')}
+      tabs.innerHTML = `${list.map((x) => `<button type="button" class="cmd-tab${x.id === curId ? ' on' : ''}" data-tab="${x.id}" role="tab" title="${esc(statusLabel(x.status))}">${esc(x.title || 'Untitled')}</button>`).join('')}
         ${!curId ? '<span class="cmd-tab on draft">New campaign</span>' : ''}
         <button type="button" class="cmd-tab add" data-new aria-label="New campaign on this date">${icon('plus', 14)}${list.length || !curId ? '' : 'New'}</button>`;
       content.querySelector('[data-open-preview]').disabled = !curId;

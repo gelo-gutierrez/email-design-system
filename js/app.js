@@ -47,10 +47,12 @@ const App = {
   renderShell() {
     $('#app').innerHTML = `
       <aside class="sb" id="sb" aria-label="Main navigation"></aside>
+      <div class="sb-resize" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" tabindex="0" title="Drag to resize · Double-click to collapse"></div>
       <div class="sb-scrim" data-close-nav></div>
       <div class="main-col">
         <header class="topbar">
           <button type="button" class="icon-btn tb-menu" data-open-nav aria-label="Open navigation">${icon('menu', 20)}</button>
+          <button type="button" class="icon-btn tb-side" data-sb-toggle aria-keyshortcuts="Meta+Backslash">${icon('sidebar', 19)}</button>
           <div class="tb-crumb"><span class="tb-brand"></span><span class="tb-sep" aria-hidden="true">/</span><span class="topbar-t"></span></div>
           <div class="tb-r">
             <button type="button" class="tb-search" data-search-open aria-label="Search" aria-keyshortcuts="/" title="Search (/)">${icon('search', 15)}<span class="tb-search-t">Search</span><span class="kbd">/</span></button>
@@ -66,7 +68,12 @@ const App = {
       const n = e.target.closest('[data-notif]');
       if (n) Notify.open(n);
       if (e.target.closest('[data-search-open]')) Search.open();
+      if (e.target.closest('[data-sb-toggle]')) this.setMini(!Store.s.ui.sbMini);
+      const fab = e.target.closest('[data-fab]');
+      if (fab) this.quickAdd();
     });
+    this.sizeSidebar();
+    this.bindResize();
     on($('#sb'), 'click', '[data-brand-menu]', (e, b) => this.brandMenu(b));
     on($('#sb'), 'click', '[data-next]', (e, b) => this.openPreview(b.dataset.next));
     on($('#sb'), 'click', '[data-here]', (e, b) => Here.open(b));
@@ -85,6 +92,7 @@ const App = {
     this.current = this.views[route]();
     if (route !== 'phone') this.renderSidebar();
     this.renderView();
+    this.fab();
     $('#main').scrollTop = 0;
     if (Cloud.on) Cloud.here();
   },
@@ -132,11 +140,12 @@ const App = {
     const b = Store.brand();
     if (!b) return;
     const me = Store.me();
-    const open = Store.campaigns().filter((c) => c.status !== 'sent').length;
+    // Only work still to do: approved and sent campaigns don't count.
+    const open = Store.campaigns().filter((c) => c.status !== 'sent' && c.status !== 'approved').length;
     const next = Store.nextUp().slice(0, 3);
-    const item = (id, label, ic, count) => `<a class="sb-item${this.route === id ? ' on' : ''}" href="#/${id}" ${this.route === id ? 'aria-current="page"' : ''}>${icon(ic, 18)}<span>${label}</span>${count ? `<span class="sb-count">${count}</span>` : ''}</a>`;
+    const item = (id, label, ic, count) => `<a class="sb-item${this.route === id ? ' on' : ''}" href="#/${id}" title="${label}${count ? ` · ${count} to do` : ''}" ${this.route === id ? 'aria-current="page"' : ''}>${icon(ic, 18)}<span class="sb-item-t">${label}</span>${count ? `<span class="sb-count">${count}</span>` : ''}</a>`;
     $('#sb').innerHTML = `
-      <button type="button" class="sb-brand" data-brand-menu aria-haspopup="menu" aria-label="Switch brand">
+      <button type="button" class="sb-brand" data-brand-menu aria-haspopup="menu" aria-label="Switch brand" title="${esc(b.name)}">
         ${avatar(b, 32, { square: true, max: 1 })}
         <span class="sb-brand-t"><span class="sb-brand-n">${esc(b.name)}</span><span class="sb-brand-s">${esc(b.email || b.website || 'Brand')}</span></span>
         ${icon('chevronUpDown', 15, 'sb-brand-ch')}
@@ -150,17 +159,112 @@ const App = {
       ${next.length ? `<div class="sb-sec"><div class="sb-sec-h">Up next</div>${next.map((c) => {
         const d = Dates.parse(c.sendDate);
         const diff = Dates.diff(c.sendDate, Dates.today());
-        return `<button type="button" class="sb-next" data-next="${c.id}" title="Preview ${esc(c.title)}">
+        return `<button type="button" class="sb-next" data-next="${c.id}" title="${esc(c.title || 'Untitled')} · ${esc(statusLabel(c.status))}">
           <span class="sb-next-d"><span>${d.toLocaleDateString('en-US', { month: 'short' })}</span><b>${d.getDate()}</b></span>
-          <span class="sb-next-t"><span class="sb-next-n">${esc(c.title || 'Untitled')}</span><span class="sb-next-s"><i class="dot st-${c.status}"></i>${diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : `In ${diff} days`} · ${esc(statusLabel(c.status))}</span></span>
+          <span class="sb-next-t"><span class="sb-next-n">${esc(c.title || 'Untitled')}</span><span class="sb-next-s">${diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : `In ${diff} days`} · ${stText(c.status)}</span></span>
         </button>`;
       }).join('')}</div>` : ''}
       <div class="sb-foot">
         <div data-sb-here></div>
         ${item('settings', 'Account Settings', 'gear')}
-        <a class="sb-user" href="#/settings?profile">${avatar(me, 30)}<span class="sb-user-t"><b>${esc(me.name)}</b><span>${esc(me.role || '')}</span></span></a>
+        <a class="sb-user" href="#/settings?profile" title="${esc(me.name)}">${avatar(me, 30)}<span class="sb-user-t"><b>${esc(me.name)}</b><span>${esc(me.role || '')}</span></span></a>
       </div>`;
     this.liveBits();
+  },
+
+  /* ---- Sidebar width: drag the edge to resize, or collapse to icons ---- */
+  SB_MIN: 200, SB_MAX: 380, SB_DEF: 252,
+  sizeSidebar() {
+    const ui = Store.s.ui;
+    const app = $('#app');
+    const w = Math.min(this.SB_MAX, Math.max(this.SB_MIN, +ui.sbW || this.SB_DEF));
+    app.style.setProperty('--sb-full', `${w}px`);
+    app.classList.toggle('sb-mini', !!ui.sbMini);
+    const t = $('[data-sb-toggle]');
+    if (t) {
+      const label = ui.sbMini ? 'Expand sidebar' : 'Collapse sidebar';
+      t.setAttribute('aria-label', label);
+      t.setAttribute('aria-pressed', String(!!ui.sbMini));
+      t.title = `${label} (${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+'}\\)`;
+    }
+    const r = $('.sb-resize');
+    if (r) { r.setAttribute('aria-valuenow', ui.sbMini ? 68 : w); r.setAttribute('aria-valuemin', 68); r.setAttribute('aria-valuemax', this.SB_MAX); }
+  },
+  setMini(on) {
+    Store.ui({ sbMini: !!on }, { silent: true });
+    this.sizeSidebar();
+  },
+  bindResize() {
+    const handle = $('.sb-resize');
+    const app = $('#app');
+    if (!handle) return;
+    let drag = null;
+    handle.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      handle.setPointerCapture(e.pointerId);
+      drag = { mini: !!Store.s.ui.sbMini, w: +Store.s.ui.sbW || this.SB_DEF };
+      app.classList.add('sb-dragging');
+    });
+    handle.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const x = e.clientX;
+      // Pull past the narrow edge and it snaps to icons; pull back out and it opens again.
+      drag.mini = x < this.SB_MIN - 60;
+      if (!drag.mini) drag.w = Math.round(Math.min(this.SB_MAX, Math.max(this.SB_MIN, x)));
+      app.style.setProperty('--sb-full', `${drag.w}px`);
+      app.classList.toggle('sb-mini', drag.mini);
+    });
+    const end = () => {
+      if (!drag) return;
+      app.classList.remove('sb-dragging');
+      Store.ui({ sbW: drag.w, sbMini: drag.mini }, { silent: true });
+      drag = null;
+      this.sizeSidebar();
+    };
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+    handle.addEventListener('dblclick', () => this.setMini(!Store.s.ui.sbMini));
+    handle.addEventListener('keydown', (e) => {
+      const ui = Store.s.ui;
+      const step = e.shiftKey ? 48 : 16;
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.setMini(!ui.sbMini); return; }
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      const w = +ui.sbW || this.SB_DEF;
+      if (e.key === 'ArrowLeft') {
+        if (ui.sbMini) return;
+        if (w <= this.SB_MIN) { this.setMini(true); return; }
+        Store.ui({ sbW: Math.max(this.SB_MIN, w - step) }, { silent: true });
+      } else if (ui.sbMini) {
+        Store.ui({ sbMini: false }, { silent: true });
+      } else {
+        Store.ui({ sbW: Math.min(this.SB_MAX, w + step) }, { silent: true });
+      }
+      this.sizeSidebar();
+    });
+  },
+
+  /* ---- Floating + : add a campaign from anywhere but Account Settings ---- */
+  fab() {
+    let b = $('.fab');
+    const show = this.route !== 'settings' && this.route !== 'phone';
+    if (!show) { if (b) b.remove(); return; }
+    if (!b) {
+      b = h(`<button type="button" class="fab" data-fab aria-label="New campaign" title="New campaign (N)">${icon('plus', 22)}</button>`);
+      $('.main-col').append(b);
+    }
+    b.dataset.on = this.route;
+  },
+  quickAdd() {
+    Pop.closeAll();
+    // On the calendar, a new campaign lands on the month you're looking at.
+    let date = Dates.today();
+    if (this.route === 'calendar') {
+      const m = Store.s.ui.calMonth;
+      if (m && m !== date.slice(0, 7)) date = `${m}-01`;
+    }
+    CampaignModal.open(date, null, { isNew: true });
   },
 
   brandMenu(anchor) {
@@ -207,6 +311,9 @@ const App = {
     const cmdK = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K');
     const slash = e.key === '/' && !isTyping(e) && !e.metaKey && !e.ctrlKey && !e.altKey;
     if (cmdK || slash) { e.preventDefault(); Pop.closeAll(); Search.open(); return true; }
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key === '\\') { e.preventDefault(); this.setMini(!Store.s.ui.sbMini); return true; }
+    const plain = !isTyping(e) && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;
+    if (plain && (e.key === 'n' || e.key === 'N') && this.route !== 'settings' && !document.querySelector('.modal-wrap, .modal')) { e.preventDefault(); this.quickAdd(); return true; }
     return false;
   },
 };

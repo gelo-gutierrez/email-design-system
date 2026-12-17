@@ -28,7 +28,7 @@ const CalendarView = (() => {
           <button type="button" class="icon-btn" data-nav="1" aria-label="Next month" title="Next month">${icon('chevronRight', 18)}</button>
         </div>
         <span class="sp"></span>
-        <div class="cal-legend" aria-hidden="true">${STATUSES.map((s) => `<span><i class="dot st-${s.id}"></i>${s.label}</span>`).join('')}</div>
+        <div class="cal-legend" aria-hidden="true">${STATUSES.map((s) => pill(s.id)).join('')}</div>
         <button type="button" class="btn btn-primary" data-new>${icon('plus', 15)}New campaign</button>
       </header>
       <div class="cal-layout">
@@ -41,10 +41,10 @@ const CalendarView = (() => {
               return `<div class="cal-cell${d.inMonth ? '' : ' out'}${d.key === today ? ' today' : ''}${d.dow === 0 || d.dow === 6 ? ' wknd' : ''}${d.key < today ? ' past' : ''}" data-date="${d.key}" tabindex="0" role="button" aria-label="${esc(Dates.long(d.key))}${evs.length ? `, ${plural(evs.length, 'campaign')}` : ''}">
                 <div class="cal-cell-h"><button type="button" class="cal-add" data-add="${d.key}" aria-label="New campaign on ${esc(Dates.medium(d.key))}" tabindex="-1">${icon('plus', 13)}</button><span class="cal-num">${label}</span></div>
                 <div class="cal-evs">
-                  ${evs.slice(0, 3).map((c) => `<button type="button" class="cal-ev st-${c.status}" data-ev="${c.id}" draggable="true" title="${esc(c.title || 'Untitled')} · ${esc(statusLabel(c.status))}"><i></i><span>${esc(c.title || 'Untitled')}</span></button>`).join('')}
+                  ${evs.slice(0, 3).map((c) => `<button type="button" class="cal-ev st-${c.status}" data-ev="${c.id}" draggable="true" title="${esc(c.title || 'Untitled')} · ${esc(statusLabel(c.status))}"><span>${esc(c.title || 'Untitled')}</span></button>`).join('')}
                   ${evs.length > 3 ? `<button type="button" class="cal-more" data-more="${d.key}">${evs.length - 3} more</button>` : ''}
                 </div>
-                ${evs.length ? `<span class="cal-dots">${evs.slice(0, 4).map((c) => `<i class="dot st-${c.status}"></i>`).join('')}</span>` : ''}
+                ${evs.length ? `<span class="cal-minis" aria-hidden="true">${evs.slice(0, evs.length > 3 ? 2 : 3).map((c) => `<span class="cal-mini st-${c.status}">${esc(c.title || 'Untitled')}</span>`).join('')}${evs.length > 3 ? `<span class="cal-mini-more">+${evs.length - 2}</span>` : ''}</span>` : ''}
               </div>`;
             }).join('')}
           </div>
@@ -77,13 +77,13 @@ const CalendarView = (() => {
         <button type="button" class="chk${done ? ' on' : ''}" data-done="${c.id}" aria-label="${done ? 'Mark as not sent' : 'Mark as sent'}" title="${done ? 'Mark as not sent' : 'Mark as sent'}">${icon('check', 12)}</button>
         <button type="button" class="task-b" data-ev="${c.id}">
           <span class="task-n">${esc(c.title || 'Untitled')}</span>
-          <span class="task-s"><span class="task-when">${esc(when)}</span><span class="dot-sep">·</span><i class="dot st-${c.status}"></i>${esc(statusLabel(c.status))}</span>
+          <span class="task-s"><span class="task-when">${esc(when)}</span><span class="dot-sep">·</span>${stText(c.status)}</span>
         </button>
         ${thumb ? `<span class="task-thumb"><img src="${Files.url(thumb.id)}" alt=""></span>` : ''}
       </div>`;
     };
     return `<div class="cal-side-h"><h2>To-Do</h2><a class="link" href="#/todo">View all</a></div>
-      <div class="cal-stats"><div><b>${open.length}</b><span>Open</span></div><div><b>${review}</b><span>In review</span></div><div><b>${all.filter((c) => c.status === 'sent').length}</b><span>Sent</span></div></div>
+      <div class="cal-stats"><div><b>${open.filter((c) => c.status !== 'approved').length}</b><span>To do</span></div><div><b>${review}</b><span>In review</span></div><div><b>${all.filter((c) => c.status === 'sent').length}</b><span>Sent</span></div></div>
       ${groups.filter(([, l]) => l.length).map(([name, l]) => `<div class="task-group"><div class="task-gh">${name}<span>${l.length}</span></div>${l.map(task).join('')}</div>`).join('') || '<p class="muted pad">Nothing open. Enjoy the quiet.</p>'}
       ${sent.length ? `<div class="task-group"><div class="task-gh">Recently sent</div>${sent.map(task).join('')}</div>` : ''}`;
   }

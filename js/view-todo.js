@@ -23,8 +23,8 @@ const TodoView = (() => {
     main = m;
     const view = ui().todoView || 'table';
     const all = Store.campaigns();
-    const open = all.filter((c) => c.status !== 'sent').length;
-    main.innerHTML = `<div class="todo">
+    const open = all.filter((c) => c.status !== 'sent' && c.status !== 'approved').length;
+    main.innerHTML = `<div class="todo${view === 'table' ? ' todo-table' : ''}">
       <header class="page-head">
         <div><h1 class="page-title">To-Do</h1><p class="page-sub">${esc(Store.brand().name)} · ${plural(all.length, 'campaign')} · ${open} open</p></div>
       </header>
@@ -48,7 +48,7 @@ const TodoView = (() => {
   function table() {
     const l = list();
     const today = Dates.today();
-    return `<div class="tbl-wrap"><div class="tbl" role="table" aria-label="Campaigns">
+    return `<div class="tbl-wrap" data-tbl-wrap><div class="tbl" role="table" aria-label="Campaigns">
       <div class="tbl-row tbl-head" role="row">
         <div role="columnheader">${icon('text', 14)}Name</div>
         <div role="columnheader">${icon('circle', 14)}Status</div>
@@ -85,12 +85,10 @@ const TodoView = (() => {
         <header class="col-h">${pill(s.id)}<span class="col-n">${cards.length}</span><span class="sp"></span><button type="button" class="icon-btn sm" data-new-in="${s.id}" aria-label="New in ${s.label}">${icon('plus', 15)}</button></header>
         <div class="col-cards">
           ${cards.map((c) => {
-            const thumb = Store.assets(c.id).find((a) => /^image\//.test(a.type) && Files.url(a.id));
             const files = Store.assets(c.id).length;
             const cm = Store.comments(c.id).filter((x) => !x.resolved).length;
             const late = c.status !== 'sent' && c.sendDate < today;
             return `<article class="card" draggable="true" data-id="${c.id}" tabindex="0" aria-label="${esc(c.title || 'Untitled')}">
-              ${thumb ? `<div class="card-thumb"><img src="${Files.url(thumb.id)}" alt="" draggable="false"></div>` : ''}
               <div class="card-b">
                 <h3 class="card-t">${esc(c.title || 'Untitled')}</h3>
                 ${c.subject ? `<p class="card-sub">${esc(c.subject)}</p>` : ''}
@@ -184,6 +182,11 @@ const TodoView = (() => {
       const card = e.target.closest('.card');
       if (card && e.target === card) Peek.open(card.dataset.id);
     });
+    // The Name column stays put while the table scrolls sideways; show an edge once it does.
+    root.addEventListener('scroll', (e) => {
+      const w = e.target;
+      if (w.matches && w.matches('[data-tbl-wrap]')) w.classList.toggle('scrolled-x', w.scrollLeft > 2);
+    }, true);
     const qi = root.querySelector('[data-q]');
     qi.addEventListener('input', debounce(() => {
       q = qi.value;

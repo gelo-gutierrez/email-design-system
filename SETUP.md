@@ -77,7 +77,15 @@ That value is now `Cloud.pendingInvite`, and `Cloud.invite` always returns an an
 instead of failing silently.
 
 ## v24: logo, downloads, top bar search, public phone previews
-- **Logo**: `icons/` holds the Proof mark (`proof-1080.png`, `proof.svg`, favicons, `apple-touch-icon.png`, 192/512 app icons) and `manifest.webmanifest` lets phones add Proof to the Home Screen. Icons are served from storage (`site/v24/icons/`) through the rewrites in `vercel.json`. The manifest opens Proof in the browser, so sign-in keeps working from the Home Screen.
+- **Logo**: `icons/` holds the Proof mark (`proof-1080.png`, `proof.svg`, favicons, `apple-touch-icon.png`, 192/512 app icons) and `manifest.webmanifest` lets phones add Proof to the Home Screen. Icons are served from storage (`site/v25/icons/`) through the rewrites in `vercel.json`. The manifest opens Proof in the browser, so sign-in keeps working from the Home Screen.
 - **Download original**: the download button on each file (campaign editor, Assets grid, file viewer) saves the uploaded file byte for byte, with no resizing or re-encoding.
 - **Top bar**: Search and Notifications live in the top bar. Press `/` (or ⌘K / Ctrl+K) anywhere to search campaigns (title, subject, copy, status, send date), files, comments, people, brands and pages. Every typed word must match. Dates such as "dec 19" or "12/19" put that day's campaigns first, and typos are forgiven only when nothing matches exactly. The Preview, To-Do and Assets search boxes use the same engine (`js/search.js`).
 - **Phone QR is public**: the QR code under Preview › On phone opens `#/v/<token>`, a view-only Gmail preview that anyone can open without a Proof account. There is one link per campaign, stored in `public.shares`, which only the server function can read. It always shows the latest copy and design and checks for changes every 6 seconds. "Turn off and make a new link" stops the old code immediately. Server actions: `share` (team members only) and `view` (public; returns only the email's copy, brand details and signed file links).
+
+## v25: sidebar, mentions, status pills, calendar
+- **Sidebar**: drag its right edge to resize (200 to 380 px), or pull it past the edge to collapse it to icons. The button at the top left of the top bar, or ⌘\ / Ctrl+\, also collapses and expands it. Each person's width is remembered on their device. The To-Do count leaves out Approved and Sent.
+- **Add from anywhere**: the floating + (or the N key) opens a new campaign on every page except Account Settings.
+- **@mentions**: type @ in any comment, reply or edit box to pick a teammate on that brand. Mentioned people get a "mentioned you" notification, and the name is highlighted in the thread.
+- **Status pills** are plain text on a tint with no dot, at a 6:1 contrast or better.
+- **To-Do table**: the header row and the Name column stay in place while the table scrolls. **Board** cards no longer show image previews.
+- **Calendar on phones** shows small coloured campaign titles, like the iOS Calendar, instead of dots.
