@@ -79,7 +79,7 @@ const PreviewView = (() => {
             <div class="seg seg-ab" data-seg="ab" role="radiogroup" aria-label="A/B version" title="A/B test: switch versions" hidden><button type="button" class="seg-item" data-v="A" role="radio">A</button><button type="button" class="seg-item" data-v="B" role="radio">B</button></div>
             <div class="seg" data-seg="gview" role="radiogroup" aria-label="Gmail view"><button type="button" class="seg-item" data-v="inbox" role="radio">Inbox</button><button type="button" class="seg-item" data-v="message" role="radio">Email</button></div>
             <div class="seg" data-seg="theme" role="radiogroup" aria-label="Appearance"><button type="button" class="seg-item" data-v="light" role="radio" aria-label="Light mode" title="Light mode">${icon('sun', 16)}</button><button type="button" class="seg-item" data-v="dark" role="radio" aria-label="Dark mode" title="Dark mode">${icon('moon', 16)}</button></div>
-            <button type="button" class="tool-btn${commentMode ? ' on' : ''}" data-comment aria-pressed="${commentMode}" title="Comment (C)">${icon('bubblePlus', 17)}<span>Comment</span></button>
+            <button type="button" class="tool-btn${commentMode ? ' on' : ''}" data-comment aria-pressed="${commentMode}" title="Comment (C)">${icon('bubblePlus', 17)}<span>Comment</span><kbd class="tool-kbd" aria-hidden="true">C</kbd></button>
             <button type="button" class="tool-btn icon-only${panelOpen ? ' on' : ''}" data-panel aria-pressed="${panelOpen}" aria-label="Comments panel" title="Comments panel">${icon('sidebar', 17)}<b class="tool-count" data-count></b></button>
           </div>
         </div>

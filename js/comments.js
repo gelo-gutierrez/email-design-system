@@ -143,7 +143,6 @@ const Comments = (() => {
     layer.append(pin);
     const box = h(`<form class="cm-compose" autocomplete="off">
       <div class="cm-compose-row"><textarea rows="1" placeholder="Add a comment · @ to mention" aria-label="Comment"></textarea><button type="submit" class="cm-send" disabled aria-label="Post comment">${icon('arrowUp', 16)}</button></div>
-      <div class="cm-compose-foot">${avatar(u, 16)}<span>${esc(u.name)}</span><span class="dot">·</span><span>${pos.w > 0 ? 'Area comment' : 'Pinned comment'}</span><span class="cm-kbd">Return to post</span></div>
     </form>`);
     const ta = box.querySelector('textarea');
     const brandOf = () => { const c = ctx && Store.campaign(ctx.campaignId); return c && c.brandId; };
@@ -410,6 +409,21 @@ const Mention = {
     });
     return out;
   },
+  /** Where the @mentions are in a text: [start, end] pairs. */
+  ranges(text, brandId) {
+    const t = String(text || '');
+    const out = [];
+    if (t.indexOf('@') < 0) return out;
+    this.named(brandId).forEach((u) => {
+      const re = new RegExp(`(^|[^\\w@])@${u.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w])`, 'gi');
+      let m;
+      while ((m = re.exec(t))) {
+        const a = m.index + m[1].length, b = a + 1 + u.name.length;
+        if (!out.some(([x, y]) => a < y && b > x)) out.push([a, b]);
+      }
+    });
+    return out.sort((x, y) => x[0] - y[0]);
+  },
   /** Escaped text with each @mention highlighted. */
   render(text, brandId) {
     let html = esc(text || '');
@@ -431,6 +445,30 @@ const Mention = {
     ta._mention = true;
     ta.setAttribute('aria-autocomplete', 'list');
     let box = null, list = [], active = 0, at = -1, raf = 0;
+    // Mentions show bold and blue as you type: a copy of the text, with the mentions colored, sits
+    // exactly over the text box (whose own text is see-through, so the caret and selection still work).
+    const field = h('<span class="mn-field"></span>');
+    const mirror = h('<span class="mn-mirror" aria-hidden="true"></span>');
+    ta.replaceWith(field);
+    field.append(ta, mirror);
+    ta.classList.add('mn-on');
+    const paint = () => {
+      const cs = getComputedStyle(ta);
+      ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'fontSize', 'fontFamily', 'fontWeight', 'lineHeight', 'letterSpacing'].forEach((k) => { mirror.style[k] = cs[k]; });
+      const t = ta.value;
+      const marks = this.ranges(t, brandOf());
+      const f = document.activeElement === ta ? find() : null;
+      if (f && !marks.some(([x, y]) => f.at < y && ta.selectionStart > x)) marks.push([f.at, ta.selectionStart]);
+      marks.sort((x, y) => x[0] - y[0]);
+      let html = '', i = 0;
+      marks.forEach(([a, b]) => { if (a < i) return; html += esc(t.slice(i, a)) + `<b class="mn-hl">${esc(t.slice(a, b))}</b>`; i = b; });
+      mirror.innerHTML = `${html}${esc(t.slice(i))}\u200b`;
+      mirror.scrollTop = ta.scrollTop;
+    };
+    ta.addEventListener('scroll', () => { mirror.scrollTop = ta.scrollTop; });
+    ['input', 'focus', 'blur', 'click'].forEach((ev) => ta.addEventListener(ev, () => requestAnimationFrame(paint)));
+    ta.addEventListener('keyup', () => paint());
+    requestAnimationFrame(paint);
     const listId = uid('mn');
     const find = () => {
       if (ta.selectionStart !== ta.selectionEnd) return null;

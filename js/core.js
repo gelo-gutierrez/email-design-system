@@ -283,6 +283,8 @@ const Pop = {
   repositionAll() { this.stack.forEach((p) => this.position(p)); },
 };
 document.addEventListener('pointerdown', (e) => {
+  // The @mention list floats outside its popover; picking a name there isn't an outside click.
+  if (e.target.closest && e.target.closest('.mn')) return;
   for (let i = Pop.stack.length - 1; i >= 0; i--) {
     const p = Pop.stack[i];
     const a = Pop.anchorEl(p);

@@ -275,7 +275,9 @@ const Notify = {
       upload: `uploaded ${plural(a.count || 1, 'file')} to ${title}`,
       join: `joined the ${brand} team`,
       added: `added ${Store.user(a.ref).name} to ${brand}`,
+      assign: a.ref === a.actor ? `is designing ${title}` : `made ${Store.user(a.ref).name} the designer of ${title}`,
     }[a.type];
+    if (a.type === 'assign' && a.ref === Store.meId && a.actor !== Store.meId) return { who, what: `assigned you to design ${title}`, title, brand, mention: true };
     const mentioned = (a.type === 'comment' || a.type === 'reply') && Array.isArray(a.mentions) && a.mentions.includes(Store.meId);
     if (mentioned) return { who, what: `mentioned you on ${title}`, title, brand, mention: true };
     return what ? { who, what, title, brand } : null;

@@ -6,6 +6,24 @@
 
 const TIMES = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);
 
+/* ---------- Designer: the teammate who designs this email ---------- */
+const Designer = {
+  user(c) { return c && c.designer && Store.s.people.some((p) => p.id === c.designer) ? Store.user(c.designer) : null; },
+  label(c, size = 20) {
+    const u = this.user(c);
+    return u ? `${avatar(u, size)}<span class="ds-name">${esc(u.name)}${u.id === Store.meId ? ' <span class="muted">(you)</span>' : ''}</span>` : `<span class="ds-ph">${icon('plus', 13)}Assign designer</span>`;
+  },
+  /** Opens the teammate list; onPick(userId or '') after a choice. */
+  menu(anchor, c, onPick) {
+    const people = Store.members(c.brandId || Store.s.activeBrandId);
+    const items = people.map((u) => ({ html: `${avatar(u, 22)}<span class="menu-label">${esc(u.name)}${u.id === Store.meId ? ' <span class="muted">(you)</span>' : ''}</span>`, checked: u.id === c.designer, onSelect: () => onPick(u.id) }));
+    if (c.designer) items.push({ sep: true }, { label: 'Remove designer', icon: 'x', onSelect: () => onPick('') });
+    Menu.open(anchor, items, { placement: 'bottom-start' });
+  },
+  /** Saved: tell the new designer (they get a notification). */
+  logged(c, id) { if (id && c && c.id) Store.log('assign', { brandId: c.brandId, campaignId: c.id, ref: id }); },
+};
+
 const Editor = {
   /**
    * mount(container, campaign | draft, { ensure, onChange, focusTitle })
@@ -73,6 +91,7 @@ const Editor = {
         <div class="ed-prop"><span class="ed-prop-k">${icon('circle', 15)}Status</span><button type="button" class="ed-prop-v" data-p="status">${pill(c.status || 'todo')}</button></div>
         <div class="ed-prop"><span class="ed-prop-k">${icon('calendar', 15)}Send</span><span class="ed-prop-row"><button type="button" class="ed-prop-v ed-prop-date" data-p="date"><span>${esc(Dates.fmt(c.sendDate, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }))}</span></button><span class="select-wrap sm"><select class="select sm" data-f="sendTime" aria-label="Send time">${TIMES.map((t) => `<option value="${t}"${t === (c.sendTime || '09:00') ? ' selected' : ''}>${Dates.time12(t)}</option>`).join('')}</select>${icon('chevronUpDown', 13)}</span></span></div>
         <div class="ed-prop"><span class="ed-prop-k">${icon('flag', 15)}Priority</span><button type="button" class="ed-prop-v" data-p="priority">${prio(c.priority || 'medium')}</button></div>
+        <div class="ed-prop"><span class="ed-prop-k">${icon('user', 15)}Designer</span><button type="button" class="ed-prop-v ed-person" data-p="designer">${Designer.label(c)}</button></div>
         <label class="ed-prop ed-prop-ab"><span class="ed-prop-k">${icon('split', 15)}A/B test</span><span class="ed-prop-row"><input type="checkbox" class="switch" data-ab role="switch" ${c.ab ? 'checked' : ''} aria-label="A/B test"><span class="ed-prop-hint">${c.ab ? 'Test the headline, preview or design' : 'Optional'}</span></span></label>
       </div>
       <section class="ed-sec">
@@ -112,6 +131,7 @@ const Editor = {
       const cc = ensure();
       Store.updateCampaign(cc.id, patch, { silent: true });
       if (o.onChange) o.onChange(f, cc);
+      return cc;
     };
     el.addEventListener('input', (e) => {
       const f = e.target.dataset.f;
@@ -128,6 +148,7 @@ const Editor = {
         const k = p.dataset.p;
         if (k === 'status') Menu.open(p, STATUSES.map((s) => ({ html: pill(s.id), checked: s.id === c.status, onSelect: () => { save({ status: s.id }, 'status'); p.innerHTML = pill(s.id); } })));
         if (k === 'priority') Menu.open(p, PRIORITIES.map((s) => ({ html: prio(s.id), checked: s.id === c.priority, onSelect: () => { save({ priority: s.id }, 'priority'); p.innerHTML = prio(s.id); } })));
+        if (k === 'designer') Designer.menu(p, c, (id) => { const cc = save({ designer: id }, 'designer'); Designer.logged(cc, id); p.innerHTML = Designer.label(cc); });
         if (k === 'date') DatePop.open(p, c.sendDate, (d) => { save({ sendDate: d }, 'sendDate'); p.firstElementChild.textContent = Dates.fmt(d, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }); }, { marked: markedDates() });
         return;
       }
@@ -434,7 +455,7 @@ const CampaignModal = {
     let curId = o.isNew ? null : (campaignId || (Store.byDate(date)[0] || {}).id || null);
     let ed = null, dev = null, gm = null;
     let dark = false, gview = 'message';
-    const draftFor = (d) => ({ id: null, brandId: Store.s.activeBrandId, title: '', status: 'todo', priority: 'medium', sendDate: d, sendTime: Store.brand().sendTime || '09:00', subject: '', preheader: '', banner: '', headline: '', subheadline: '', body: '', cta: '', direction: '', ab: false });
+    const draftFor = (d) => ({ id: null, brandId: Store.s.activeBrandId, title: '', status: 'todo', priority: 'medium', sendDate: d, sendTime: Store.brand().sendTime || '09:00', subject: '', preheader: '', banner: '', headline: '', subheadline: '', body: '', cta: '', direction: '', ab: false, designer: '' });
     let draft = curId ? null : draftFor(date);
     const current = () => (curId ? Store.campaign(curId) : draft);
 

@@ -130,3 +130,12 @@ instead of failing silently.
 - MP4, MOV and WebM designs upload like images (50 MB per file, the `designs` bucket limit) and
   play muted, looping, inline in every preview. `Media.keep()` (core.js) keeps the same playing
   <img>/<video> elements through redraws, so typing or switching never restarts a GIF or video.
+
+## v32: comment box polish, Designer assignee (Dec 17)
+
+- Picking a name from the @mention list no longer closes the comment (core.js outside-click skips `.mn`).
+- @mentions show bold blue while typing (a mirror layer under a see-through textarea, `Mention.attach`)
+  and in posted comments. The "Area comment · Return to post" line is gone; focus is a blue stroke only.
+- The Comment button shows its C shortcut (desktop only).
+- Campaigns have `designer` (a teammate id): set it in the campaign panel or the To-Do Designer column;
+  the board card shows their avatar. Assigning logs an `assign` activity, which notifies that person.

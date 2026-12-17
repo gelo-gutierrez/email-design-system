@@ -54,6 +54,7 @@ const TodoView = (() => {
         <div role="columnheader">${icon('circle', 14)}Status</div>
         <div role="columnheader">${icon('calendar', 14)}Send date</div>
         <div role="columnheader">${icon('flag', 14)}Priority</div>
+        <div role="columnheader">${icon('user', 14)}Designer</div>
         <div role="columnheader">${icon('envelope', 14)}Headline</div>
         <div role="columnheader">${icon('paperclip', 14)}Files</div>
         <div role="columnheader" aria-label="Actions"></div>
@@ -66,6 +67,7 @@ const TodoView = (() => {
           <div class="td" role="cell"><button type="button" class="td-btn" data-p="status">${pill(c.status)}</button></div>
           <div class="td" role="cell"><button type="button" class="td-btn${late ? ' late' : ''}" data-p="date">${esc(Dates.fmt(c.sendDate, { month: 'short', day: 'numeric', year: 'numeric' }))}</button></div>
           <div class="td" role="cell"><button type="button" class="td-btn" data-p="priority">${prio(c.priority)}</button></div>
+          <div class="td" role="cell"><button type="button" class="td-btn td-person" data-p="designer">${Designer.label(c, 20)}</button></div>
           <div class="td td-text" role="cell"><span class="td-edit${c.subject ? '' : ' ph'}" data-edit="subject" tabindex="0">${esc(c.subject || 'Empty')}</span></div>
           <div class="td td-files" role="cell">${files ? `${icon('paperclip', 14)}${files}` : '<span class="ph">—</span>'}</div>
           <div class="td td-more" role="cell"><button type="button" class="icon-btn sm" data-more aria-label="More actions">${icon('more', 16)}</button></div>
@@ -92,7 +94,7 @@ const TodoView = (() => {
               <div class="card-b">
                 <h3 class="card-t">${esc(c.title || 'Untitled')}</h3>
                 ${c.subject ? `<p class="card-sub">${esc(c.subject)}</p>` : ''}
-                <div class="card-meta"><span class="card-date${late ? ' late' : ''}">${icon('calendar', 13)}${esc(Dates.short(c.sendDate))}</span>${prio(c.priority)}<span class="sp"></span>${files ? `<span class="card-ic">${icon('paperclip', 13)}${files}</span>` : ''}${cm ? `<span class="card-ic">${icon('bubble', 13)}${cm}</span>` : ''}</div>
+                <div class="card-meta"><span class="card-date${late ? ' late' : ''}">${icon('calendar', 13)}${esc(Dates.short(c.sendDate))}</span>${prio(c.priority)}<span class="sp"></span>${Designer.user(c) ? `<span class="card-ds" title="Designer: ${esc(Designer.user(c).name)}">${avatar(Designer.user(c), 20)}</span>` : ''}${files ? `<span class="card-ic">${icon('paperclip', 13)}${files}</span>` : ''}${cm ? `<span class="card-ic">${icon('bubble', 13)}${cm}</span>` : ''}</div>
               </div>
             </article>`;
           }).join('')}
@@ -158,6 +160,7 @@ const TodoView = (() => {
         const k = p.dataset.p;
         if (k === 'status') Menu.open(p, STATUSES.map((s) => ({ html: pill(s.id), checked: s.id === c.status, onSelect: () => Store.updateCampaign(c.id, { status: s.id }) })));
         if (k === 'priority') Menu.open(p, PRIORITIES.map((s) => ({ html: prio(s.id), checked: s.id === c.priority, onSelect: () => Store.updateCampaign(c.id, { priority: s.id }) })));
+        if (k === 'designer') Designer.menu(p, c, (id) => { Store.updateCampaign(c.id, { designer: id }); Designer.logged(c, id); });
         if (k === 'date') DatePop.open(p, c.sendDate, (d) => Store.updateCampaign(c.id, { sendDate: d }), { marked: markedDates() });
         return;
       }
