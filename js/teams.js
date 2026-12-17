@@ -4,19 +4,36 @@
    who's online, and the phone view.
    ========================================================================== */
 
-/* ---------- Sign in (email link, no password) ---------- */
-const SignIn = {
-  show(o = {}) {
+/* ---------- Photo shell shared by every screen before the app opens ---------- */
+const Gate = {
+  logo: '<img class="si-logo" src="img/signin/proof-logo.svg" width="64" height="64" alt="Proof">',
+  open() {
     const app = $('#app');
     app.className = 'app app-gate app-si';
     app.removeAttribute('aria-busy');
+    return app;
+  },
+  page(body) {
+    return `<main class="si">
+      <img class="si-bg" src="img/signin/meadow-1440.jpg" srcset="img/signin/meadow-900.jpg 900w, img/signin/meadow-1440.jpg 1440w, img/signin/meadow-2560.jpg 2560w" sizes="max(100vw, 145vh)" alt="" fetchpriority="high" decoding="async">
+      <div class="si-col">${body}</div>
+      <p class="si-foot">Proof · Email Marketing System</p>
+    </main>`;
+  },
+  head(mark, title, sub) {
+    return `<div class="si-head">${mark}<div class="si-titles"><h1>${title}</h1>${sub ? `<p class="si-sub">${sub}</p>` : ''}</div></div>`;
+  },
+};
+
+/* ---------- Sign in (email link, no password) ---------- */
+const SignIn = {
+  show(o = {}) {
+    const app = Gate.open();
     const draw = (sentTo) => {
       const tip = (img, b, t) => `<li><img class="si-ic" src="img/signin/${img}.svg" width="29" height="29" alt=""><p><b>${b}</b> ${t}</p></li>`;
-      app.innerHTML = `<main class="si">
-        <img class="si-bg" src="img/signin/meadow-1440.jpg" srcset="img/signin/meadow-900.jpg 900w, img/signin/meadow-1440.jpg 1440w, img/signin/meadow-2560.jpg 2560w" sizes="max(100vw, 145vh)" alt="" fetchpriority="high" decoding="async">
-        <div class="si-col">
+      app.innerHTML = Gate.page(`
           <div class="si-head">
-            <img class="si-logo" src="img/signin/proof-logo.svg" width="64" height="64" alt="Proof">
+            ${Gate.logo}
             ${sentTo ? `
             <div class="si-titles">
               <h1>Check your email</h1>
@@ -45,10 +62,7 @@ const SignIn = {
             ${tip('envelope', 'New to the team?', 'Open the invite link a brand admin sent you.')}
             ${tip('device', 'Already in on another device?', 'There, go to Account Settings › Sign in on another device and scan the code.')}
             ${tip('users', 'Lost your link?', 'Ask a brand admin. They can make you a new one from Account Settings › Team.')}
-          </ul>`}
-        </div>
-        <p class="si-foot">Proof · Email Marketing System</p>
-      </main>`;
+          </ul>`}`);
       const again = app.querySelector('[data-again]');
       if (again) again.onclick = () => draw();
       const form = app.querySelector('form');
@@ -71,18 +85,20 @@ const SignIn = {
     draw();
   },
   notInvited() {
-    const app = $('#app');
-    app.className = 'app app-gate';
-    app.removeAttribute('aria-busy');
-    app.innerHTML = `<main class="gate"><div class="gate-card"><div class="gate-mark" aria-hidden="true">${icon('lock', 22)}</div><h1>You’re not on a team yet</h1><p>You’re signed in as <b>${esc(Cloud.email)}</b>, but you’re not on a brand’s team yet. Ask the person who invited you to add you in Proof (Account Settings › Team). Then reload this page.</p><button type="button" class="btn btn-primary gate-btn" data-reload>Reload</button><button type="button" class="btn btn-secondary gate-btn" data-out>Sign out</button></div></main>`;
+    const app = Gate.open();
+    app.innerHTML = Gate.page(`${Gate.head(Gate.logo, 'You’re not on a team yet', `You’re signed in as <b>${esc(Cloud.email)}</b>, but you’re not on a brand’s team yet.`)}
+      <ul class="si-tips">
+        <li><img class="si-ic" src="img/signin/users.svg" width="29" height="29" alt=""><p><b>Ask to be added.</b> The person who invited you can add you in Proof, under Account Settings › Team. Then reload this page.</p></li>
+      </ul>
+      <div class="si-actions"><button type="button" class="si-btn" data-reload>Reload</button><button type="button" class="si-btn ghost" data-out>Sign out</button></div>`);
     app.querySelector('[data-out]').onclick = () => Cloud.signOut();
     app.querySelector('[data-reload]').onclick = () => location.reload();
   },
   fatal(message) {
-    const app = $('#app');
-    app.className = 'app app-gate';
-    app.removeAttribute('aria-busy');
-    app.innerHTML = `<main class="gate"><div class="gate-card"><div class="gate-mark warn" aria-hidden="true">${icon('x', 22)}</div><h1>Proof can’t start</h1><p>${esc(message)}</p><button type="button" class="btn btn-secondary gate-btn" onclick="location.reload()">Try again</button></div></main>`;
+    const app = Gate.open();
+    app.innerHTML = Gate.page(`${Gate.head(Gate.logo, 'Proof can’t start', esc(message))}
+      <div class="si-actions"><button type="button" class="si-btn" data-retry>Try again</button></div>`);
+    app.querySelector('[data-retry]').onclick = () => location.reload();
   },
 };
 
@@ -91,17 +107,14 @@ const Onboard = {
   needed() { return Cloud.on && (!Store.myBrands().length || !(Store.meRaw() || {}).name); },
   show(done) {
     if (!Store.isOwner()) { this.invited(done); return; }
-    const app = $('#app');
-    app.className = 'app app-gate';
-    app.removeAttribute('aria-busy');
+    const app = Gate.open();
     const me = Store.meRaw() || {};
     const picked = new Set(Store.myBrands().map((b) => b.id));
     const draw = () => {
       const brands = Store.s.brands.slice().sort((a, b) => a.name.localeCompare(b.name));
-      app.innerHTML = `<main class="gate">
-        <form class="gate-card wide" novalidate>
-          <h1>Welcome to Proof</h1>
-          <p>Tell your team who you are, then pick the brands you work on.</p>
+      app.innerHTML = Gate.page(`${Gate.head(Gate.logo, 'Welcome to Proof', 'Tell your team who you are, then pick the brands you work on.')}
+        <form class="si-form" novalidate>
+          <div class="si-panel">
           <div class="ob-fields">
             <label class="fld"><span class="fld-top"><span class="fld-label">Your name</span></span><input class="input" name="name" value="${esc(me.name || '')}" placeholder="Alex Morgan" autocomplete="name" required></label>
             <label class="fld"><span class="fld-top"><span class="fld-label">Role</span></span><input class="input" name="role" value="${esc(me.role || '')}" placeholder="Email Designer"></label>
@@ -123,12 +136,12 @@ const Onboard = {
             <button type="button" class="btn btn-secondary sm" data-new>${icon('plus', 14)}Create a brand</button>
             ${!brands.length ? `<button type="button" class="btn btn-ghost sm" data-sample>Start with a sample brand</button>` : ''}
           </div>
-          <p class="gate-err" role="alert" hidden></p>
-          <button type="submit" class="btn btn-primary gate-btn">Continue</button>
-        </form>
-      </main>`;
+          </div>
+          <p class="si-err" role="alert" hidden></p>
+          <button type="submit" class="si-btn">Continue</button>
+        </form>`);
       const form = app.querySelector('form');
-      const err = form.querySelector('.gate-err');
+      const err = form.querySelector('.si-err');
       const say = (t) => { err.textContent = t; err.hidden = !t; };
       form.addEventListener('change', (e) => { if (e.target.type === 'checkbox') { if (e.target.checked) picked.add(e.target.value); else picked.delete(e.target.value); } });
       form.querySelector('[data-new]').onclick = () => { keep(); BrandDialog.open({ onDone: (b) => { picked.add(b.id); draw(); } }); };
@@ -157,38 +170,36 @@ const Onboard = {
 /* ---------- Teammates: accept the invite (and sign up the first time) ----------
    Brands belong to the workspace owner. Teammates only join the teams they're invited to. */
 Onboard.invited = function (done) {
-  const app = $('#app');
-  app.className = 'app app-gate';
-  app.removeAttribute('aria-busy');
+  const app = Gate.open();
   const me = Store.meRaw() || {};
   const inv = Cloud.pendingInvite;
   const teams = Store.myBrands();
   const b = (inv && Store.brand(inv.brandId)) || Store.brand() || teams[0];
   if (!b) {
-    app.innerHTML = `<main class="gate"><div class="gate-card"><div class="gate-mark" aria-hidden="true">${icon('users', 22)}</div><h1>You’re not on a team yet</h1><p>You’re signed in as <b>${esc(Cloud.email)}</b>. Ask the person who invited you to add you to a brand, then open the email they send.</p><button type="button" class="btn btn-secondary gate-btn" data-out>Sign out</button></div></main>`;
+    app.innerHTML = Gate.page(`${Gate.head(Gate.logo, 'You’re not on a team yet', `You’re signed in as <b>${esc(Cloud.email)}</b>.`)}
+      <ul class="si-tips">
+        <li><img class="si-ic" src="img/signin/envelope.svg" width="29" height="29" alt=""><p><b>Ask to be added.</b> The person who invited you can add you to a brand. Then open the email they send.</p></li>
+      </ul>
+      <div class="si-actions"><button type="button" class="si-btn ghost" data-out>Sign out</button></div>`);
     app.querySelector('[data-out]').onclick = () => Cloud.signOut();
     return;
   }
   const isNew = !me.name;
   const by = inv && inv.brandId === b.id && inv.by ? `<b>${esc(inv.by)}</b> invited you to the <b>${esc(b.name)}</b> team on Proof.` : `You’re on the <b>${esc(b.name)}</b> team on Proof.`;
   const others = teams.filter((t) => t.id !== b.id);
-  app.innerHTML = `<main class="gate">
-    <form class="gate-card" novalidate>
-      <div class="gate-brand" aria-hidden="true">${avatar(b, 56, { square: true, max: 1 })}</div>
-      <h1>${isNew ? `Join ${esc(b.name)}` : `You’re invited to ${esc(b.name)}`}</h1>
-      <p>${by} ${isNew ? 'Add your name so the team knows who’s commenting.' : 'Accept to open its calendar, previews and tasks.'}</p>
-      ${isNew ? `<div class="ob-fields gate-fields">
+  app.innerHTML = Gate.page(`${Gate.head(`<div class="si-brand" aria-hidden="true">${avatar(b, 64, { square: true, max: 1 })}</div>`, isNew ? `Join ${esc(b.name)}` : `You’re invited to ${esc(b.name)}`, `${by} ${isNew ? 'Add your name so the team knows who’s commenting.' : 'Accept to open its calendar, previews and tasks.'}`)}
+    <form class="si-form" novalidate>
+      ${isNew ? `<div class="si-panel"><div class="ob-fields">
         <label class="fld"><span class="fld-top"><span class="fld-label">Your name</span></span><input class="input" name="name" placeholder="Alex Morgan" autocomplete="name" required></label>
         <label class="fld"><span class="fld-top"><span class="fld-label">Role</span></span><input class="input" name="role" placeholder="Email Designer"></label>
       </div>
-      <div class="gate-acct">${icon('envelope', 15)}<span>Your account: <b>${esc(Cloud.email)}</b></span></div>` : ''}
-      ${others.length ? `<p class="gate-also">You’re also on ${others.map((t) => esc(t.name)).join(', ')}.</p>` : ''}
-      <p class="gate-err" role="alert" hidden></p>
-      <button type="submit" class="btn btn-primary gate-btn">${isNew ? `Join ${esc(b.name)}` : 'Accept invite'}</button>
-    </form>
-  </main>`;
+      <div class="si-acct"><img src="img/signin/envelope.svg" width="20" height="20" alt=""><span>Your account: <b>${esc(Cloud.email)}</b></span></div></div>` : ''}
+      ${others.length ? `<p class="si-also">You’re also on ${others.map((t) => esc(t.name)).join(', ')}.</p>` : ''}
+      <p class="si-err" role="alert" hidden></p>
+      <button type="submit" class="si-btn">${isNew ? `Join ${esc(b.name)}` : 'Accept invite'}</button>
+    </form>`);
   const form = app.querySelector('form');
-  const err = form.querySelector('.gate-err');
+  const err = form.querySelector('.si-err');
   if (isNew) requestAnimationFrame(() => form.name.focus());
   form.addEventListener('submit', (e) => {
     e.preventDefault();

@@ -101,3 +101,7 @@ instead of failing silently.
 - Full-bleed meadow photo from the Figma file (Proof - Email Marketing System, frame "Desktop - 3"), white type, translucent help cards.
 - Files are in `img/signin/`: the original 4095 px `meadow.png` stays in the repo but isn't deployed; the site uses compressed copies at 900, 1440 and 2560 px wide (70 to 440 KB), picked by screen size.
 - Short laptop screens get slightly tighter spacing so nothing scrolls; phones get smaller type. The help cards are frosted (blurred) so their text stays readable when a small phone scrolls them over the flowers.
+
+## v27: every pre-app screen on the photo
+- "You're not on a team yet", "Proof can't start", "Join / You're invited to <brand>" and the owner's "Welcome to Proof" now share the sign-in screen's photo, type and frosted panels (`Gate` in `js/teams.js`, `.si-*` styles at the end of `css/app.css`).
+- Phones (720 px wide or less) get smaller type: 28 px title, 15 px subtitle, 14.5 px cards, 12.5 px footer. Inputs stay at 16 px so iPhones don't zoom in when you tap them.
