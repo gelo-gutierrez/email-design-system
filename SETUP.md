@@ -4,8 +4,9 @@
 (The old address, proof-email-review.vercel.app, forwards here, so earlier links still work.)
 
 ## What runs where
-- **Vercel** (project `test-design`) serves the page. `/js` and `/css` are passed through
-  to the public `site` folder in Supabase Storage (see `vercel.json`, currently version `v24`).
+- **Vercel** (project `test-design`) serves every file straight from the GitHub repo
+  `gelo-gutierrez/email-design-system`. Each push to `main` goes live by itself in about
+  a minute; a push to any other branch gets its own preview link instead.
 - **Supabase** (project "Email Marketing System") holds the data, sign-in, uploaded designs
   (private `designs` folder), live updates, and the `proof` function that makes invite and
   sign-in links. Database rules: `supabase/schema.sql`. Function code: `supabase/functions/proof`.
@@ -77,7 +78,7 @@ That value is now `Cloud.pendingInvite`, and `Cloud.invite` always returns an an
 instead of failing silently.
 
 ## v24: logo, downloads, top bar search, public phone previews
-- **Logo**: `icons/` holds the Proof mark (`proof-1080.png`, `proof.svg`, favicons, `apple-touch-icon.png`, 192/512 app icons) and `manifest.webmanifest` lets phones add Proof to the Home Screen. Icons are served from storage (`site/v25/icons/`) through the rewrites in `vercel.json`. The manifest opens Proof in the browser, so sign-in keeps working from the Home Screen.
+- **Logo**: `icons/` holds the Proof mark (`proof-1080.png`, `proof.svg`, favicons, `apple-touch-icon.png`, 192/512 app icons) and `manifest.webmanifest` lets phones add Proof to the Home Screen.  The manifest opens Proof in the browser, so sign-in keeps working from the Home Screen.
 - **Download original**: the download button on each file (campaign editor, Assets grid, file viewer) saves the uploaded file byte for byte, with no resizing or re-encoding.
 - **Top bar**: Search and Notifications live in the top bar. Press `/` (or ⌘K / Ctrl+K) anywhere to search campaigns (title, subject, copy, status, send date), files, comments, people, brands and pages. Every typed word must match. Dates such as "dec 19" or "12/19" put that day's campaigns first, and typos are forgiven only when nothing matches exactly. The Preview, To-Do and Assets search boxes use the same engine (`js/search.js`).
 - **Phone QR is public**: the QR code under Preview › On phone opens `#/v/<token>`, a view-only Gmail preview that anyone can open without a Proof account. There is one link per campaign, stored in `public.shares`, which only the server function can read. It always shows the latest copy and design and checks for changes every 6 seconds. "Turn off and make a new link" stops the old code immediately. Server actions: `share` (team members only) and `view` (public; returns only the email's copy, brand details and signed file links).
@@ -89,3 +90,9 @@ instead of failing silently.
 - **Status pills** are plain text on a tint with no dot, at a 6:1 contrast or better.
 - **To-Do table**: the header row and the Name column stay in place while the table scrolls. **Board** cards no longer show image previews.
 - **Calendar on phones** shows small coloured campaign titles, like the iOS Calendar, instead of dots.
+
+## Auto deploys (Dec 17)
+- The Vercel project is linked to the GitHub repo. To release, commit and `git push`: Vercel deploys `main` to the live address.
+- Bump `?v=NN` in `index.html` with each release so phones and browsers pick up the new files at once.
+- `.vercelignore` keeps `supabase/` and these notes off the website. Database and function changes still go to Supabase separately.
+- The old `site` folder in Supabase Storage (v1 to v25) is no longer used and can be deleted later.
