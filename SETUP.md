@@ -100,4 +100,4 @@ instead of failing silently.
 ## v26: new sign-in screen
 - Full-bleed meadow photo from the Figma file (Proof - Email Marketing System, frame "Desktop - 3"), white type, translucent help cards.
 - Files are in `img/signin/`: the original 4095 px `meadow.png` stays in the repo but isn't deployed; the site uses compressed copies at 900, 1440 and 2560 px wide (70 to 440 KB), picked by screen size.
-- Short laptop screens get slightly tighter spacing so nothing scrolls; phones get smaller type.
+- Short laptop screens get slightly tighter spacing so nothing scrolls; phones get smaller type. The help cards are frosted (blurred) so their text stays readable when a small phone scrolls them over the flowers.
