@@ -154,7 +154,7 @@ instead of failing silently.
 ## v38: storage meter (Dec 17)
 
 - The Brand Library shows file storage used by the whole workspace against the Supabase free plan
-  (1 GB in all, 50 MB per file): blue, orange from 80%, red from 95%. Admins and members see it; clients don't.
-- The number comes from `public.storage_usage()` (migration `storage_usage_meter`): signed-in workspace
-  people only, sizes and a count, no file names. After upgrading the plan, change `Library.PLAN` in
+  (1 GB in all, 50 MB per file): blue, orange from 80%, red from 95%. Only admins (and the owner) see it (v39).
+- The number comes from `public.storage_usage()` (migrations `storage_usage_meter`, `storage_usage_admins_only`):
+  the owner and brand admins only, sizes and a count, no file names. After upgrading the plan, change `Library.PLAN` in
   js/view-assets.js (and the `designs` bucket's file size limit).

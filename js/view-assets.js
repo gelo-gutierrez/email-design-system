@@ -76,6 +76,7 @@ const AssetsView = (() => {
   }, 400);
 
   const canEdit = () => Store.canEdit();
+  const isAdmin = () => Store.canManage(Store.s.activeBrandId); // the storage meter is for admins
   const all = () => Store.library();
   const fields = (a) => [{ text: a.name, w: 10, primary: true }, { text: Library.ONE[Library.kind(a)], w: 4 }, { text: fileKind(a), w: 3 }];
   function filtered() {
@@ -137,7 +138,7 @@ const AssetsView = (() => {
         <div><h1 class="page-title">Brand Library</h1><p class="page-sub">${esc(Store.brand().name)} · ${plural(l.length, 'file')} · ${fmtBytes(total)}</p></div>
         ${canEdit() ? `<div class="page-head-r"><button type="button" class="btn btn-primary" data-lib-upload>${icon('upload', 15)}Upload</button></div>` : ''}
       </header>
-      ${canEdit() ? `<div class="lib-meter-wrap">${meterHTML()}</div>` : ''}
+      ${isAdmin() ? `<div class="lib-meter-wrap">${meterHTML()}</div>` : ''}
       <div class="lib-bar">
         <label class="search">${icon('search', 15)}<input type="search" data-q placeholder="Search the library" value="${esc(q)}" aria-label="Search the library" autocomplete="off"></label>
         <span class="select-wrap sm"><select class="select sm" data-sort aria-label="Sort files"><option value="new"${sort === 'new' ? ' selected' : ''}>Newest first</option><option value="name"${sort === 'name' ? ' selected' : ''}>Name A–Z</option><option value="size"${sort === 'size' ? ' selected' : ''}>Largest first</option></select>${icon('chevronUpDown', 13)}</span>
@@ -148,7 +149,7 @@ const AssetsView = (() => {
     </div>`;
     root = main.firstElementChild;
     bind();
-    if (canEdit()) loadUsage();
+    if (isAdmin()) loadUsage();
   }
   /** Redraw only what a filter changes, keeping playing GIFs and videos as they are. */
   function refresh() {
@@ -265,7 +266,7 @@ const AssetsView = (() => {
       const l = all();
       root.querySelector('.page-sub').textContent = `${Store.brand().name} · ${plural(l.length, 'file')} · ${fmtBytes(l.reduce((s, a) => s + (a.size || 0), 0))}`;
       refresh();
-      if (canEdit()) loadUsage(); // uploads and deletes change it (storage catches up a moment later)
+      if (isAdmin()) loadUsage(); // uploads and deletes change it (storage catches up a moment later)
       return;
     }
     render(main);
