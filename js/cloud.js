@@ -610,6 +610,11 @@ const Cloud = (() => {
     }
   }
 
+  /** File storage used by the whole workspace (every brand): { bytes, files }, or null. */
+  async function usage() {
+    try { const { data, error } = await st.sb.rpc('storage_usage'); return error || !data ? null : data; } catch (e) { return null; }
+  }
+
   /* ---------- Housekeeping: activity older than 60 days ---------- */
   async function prune() {
     const cutoff = new Date(Date.now() - 60 * 86400000).toISOString();
@@ -617,7 +622,7 @@ const Cloud = (() => {
   }
 
   return {
-    boot, sendLink, signOut, flush, setPrefs, here, online, url, upload, forget, download,
+    boot, sendLink, signOut, flush, setPrefs, here, online, url, upload, forget, download, usage,
     join, leave, setRole, addMember, removeMember, invite, signinLink, shareLink, viewShared,
     text: (id) => texts.get(id) || '',
     get emailSignIn() { return EMAIL_SIGN_IN; },

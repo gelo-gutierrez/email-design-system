@@ -150,3 +150,11 @@ instead of failing silently.
   and in the app (`Store.guard`, `body.is-client`, read-only campaign panel).
 - Comment areas: dashed stroke, square start/end points, 2% fill. Send button centered. Search bars: one stroke.
 - Downloads fetch the original bytes and save them under the exact uploaded name (Cloud.download).
+
+## v38: storage meter (Dec 17)
+
+- The Brand Library shows file storage used by the whole workspace against the Supabase free plan
+  (1 GB in all, 50 MB per file): blue, orange from 80%, red from 95%. Admins and members see it; clients don't.
+- The number comes from `public.storage_usage()` (migration `storage_usage_meter`): signed-in workspace
+  people only, sizes and a count, no file names. After upgrading the plan, change `Library.PLAN` in
+  js/view-assets.js (and the `designs` bucket's file size limit).

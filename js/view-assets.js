@@ -15,6 +15,8 @@ const Library = {
     { id: 'guide', label: 'Guidelines' },
     { id: 'other', label: 'Other' },
   ],
+  /* Supabase free plan: 1 GB of files in all, 50 MB each. Change these after upgrading the plan. */
+  PLAN: { storage: 1073741824, file: 50 * 1048576 },
   ONE: { image: 'Image', gif: 'GIF', video: 'Video', logo: 'Logo', font: 'Font', guide: 'Guideline', other: 'Other' },
   MIME: { pdf: 'application/pdf', ttf: 'font/ttf', otf: 'font/otf', woff: 'font/woff', woff2: 'font/woff2', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', zip: 'application/zip' },
   ext(name) { return ((/\.([a-z0-9]{1,6})$/i.exec(name || '') || [])[1] || '').toLowerCase(); },
@@ -49,6 +51,29 @@ const Library = {
 
 const AssetsView = (() => {
   let main = null, root = null, q = '', kind = 'all', sort = 'new', dragDepth = 0;
+  let used = null; // { bytes, files } for the whole workspace
+
+  /* ---------- Storage meter ---------- */
+  function meterHTML() {
+    const cap = Library.PLAN.storage;
+    const u = used || { bytes: 0, files: 0 };
+    const pct = Math.min(100, (u.bytes / cap) * 100);
+    const lvl = pct >= 95 ? 'full' : pct >= 80 ? 'high' : '';
+    const note = lvl === 'full' ? 'Almost out of space. Delete files you don’t need, or upgrade the Supabase plan.'
+      : lvl === 'high' ? 'Getting full. Large videos use space fastest.'
+      : `Up to ${fmtBytes(Library.PLAN.file)} per file · all brands share this space`;
+    return `<div class="lib-meter${lvl ? ` ${lvl}` : ''}${used ? '' : ' loading'}" role="meter" aria-label="File storage used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}">
+      <div class="lib-meter-top"><span class="lib-meter-k">${icon('layers', 14)}Storage</span><span class="lib-meter-v"><b>${used ? fmtBytes(u.bytes) : '—'}</b> of ${fmtBytes(cap)}</span></div>
+      <div class="lib-meter-bar"><span style="width:${used ? Math.max(pct, u.bytes ? 1.2 : 0) : 0}%"></span></div>
+      <div class="lib-meter-note">${esc(note)}</div>
+    </div>`;
+  }
+  function drawMeter() { const m = root && root.querySelector('.lib-meter'); if (m) m.outerHTML = meterHTML(); }
+  const loadUsage = debounce(async () => {
+    if (Cloud.on) { const r = await Cloud.usage(); if (r) used = { bytes: +r.bytes || 0, files: +r.files || 0 }; }
+    else { const l = Store.s.assets.filter((a) => a.size); used = { bytes: l.reduce((s, a) => s + a.size, 0), files: l.length }; }
+    drawMeter();
+  }, 400);
 
   const canEdit = () => Store.canEdit();
   const all = () => Store.library();
@@ -112,6 +137,7 @@ const AssetsView = (() => {
         <div><h1 class="page-title">Brand Library</h1><p class="page-sub">${esc(Store.brand().name)} · ${plural(l.length, 'file')} · ${fmtBytes(total)}</p></div>
         ${canEdit() ? `<div class="page-head-r"><button type="button" class="btn btn-primary" data-lib-upload>${icon('upload', 15)}Upload</button></div>` : ''}
       </header>
+      ${canEdit() ? `<div class="lib-meter-wrap">${meterHTML()}</div>` : ''}
       <div class="lib-bar">
         <label class="search">${icon('search', 15)}<input type="search" data-q placeholder="Search the library" value="${esc(q)}" aria-label="Search the library" autocomplete="off"></label>
         <span class="select-wrap sm"><select class="select sm" data-sort aria-label="Sort files"><option value="new"${sort === 'new' ? ' selected' : ''}>Newest first</option><option value="name"${sort === 'name' ? ' selected' : ''}>Name A–Z</option><option value="size"${sort === 'size' ? ' selected' : ''}>Largest first</option></select>${icon('chevronUpDown', 13)}</span>
@@ -122,6 +148,7 @@ const AssetsView = (() => {
     </div>`;
     root = main.firstElementChild;
     bind();
+    if (canEdit()) loadUsage();
   }
   /** Redraw only what a filter changes, keeping playing GIFs and videos as they are. */
   function refresh() {
@@ -238,6 +265,7 @@ const AssetsView = (() => {
       const l = all();
       root.querySelector('.page-sub').textContent = `${Store.brand().name} · ${plural(l.length, 'file')} · ${fmtBytes(l.reduce((s, a) => s + (a.size || 0), 0))}`;
       refresh();
+      if (canEdit()) loadUsage(); // uploads and deletes change it (storage catches up a moment later)
       return;
     }
     render(main);
