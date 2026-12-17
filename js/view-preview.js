@@ -30,7 +30,7 @@ const PreviewView = (() => {
   function ctx() {
     const c = campaign();
     return {
-      surface: ui().device, dark: ui().dark, campaign: c, brand: Store.brand(), source: source(c), account: Store.me(),
+      surface: ui().device, dark: ui().dark, campaign: Store.shown(c), brand: Store.brand(), source: source(c), account: Store.me(),
       onRender: (api) => attachComments(api),
       onView: (v) => { ui().gview = v; Store.save(); syncSegs(); updateHint(); },
     };
@@ -163,7 +163,7 @@ const PreviewView = (() => {
     if (commentMode) setCommentMode(false);
     const c = campaign();
     Fullview.open({
-      ctx: { campaign: c, brand: Store.brand(), source: source(c), account: Store.me() },
+      ctx: { campaign: Store.shown(c), brand: Store.brand(), source: source(c), account: Store.me() },
       surface: ui().device,
       dark: ui().dark,
       st: { view: gm.st.view, openId: gm.st.openId },
@@ -389,7 +389,7 @@ const PreviewView = (() => {
       if (!c) { render(main); return; }
       drawHead();
       if (isEmpty(c) === !!gm) mountDevice(gm ? { view: gm.st.view, openId: gm.st.openId } : undefined);
-      else if (gm) gm.update({ campaign: c, source: source(c), brand: Store.brand() });
+      else if (gm) gm.update({ campaign: Store.shown(c), source: source(c), brand: Store.brand() });
       return;
     }
     render(main);

@@ -204,7 +204,7 @@ async function signin(body: any) {
 }
 
 /* ---------- Public phone previews: view only, no sign-in ---------- */
-const CAMPAIGN_FIELDS = ['title', 'subject', 'preheader', 'headline', 'subheadline', 'body', 'cta', 'banner', 'sendDate', 'sendTime', 'status', 'ab'];
+const CAMPAIGN_FIELDS = ['title', 'subject', 'preheader', 'headline', 'subheadline', 'body', 'cta', 'banner', 'sendDate', 'sendTime', 'status', 'ab', 'subjectB', 'preheaderB'];
 const BRAND_FIELDS = ['name', 'email', 'color', 'avatar', 'website', 'senderName', 'replyTo', 'address', 'timezone'];
 const pick = (o: any, keys: string[]) => Object.fromEntries(keys.filter((k) => o && o[k] !== undefined).map((k) => [k, o[k]]));
 

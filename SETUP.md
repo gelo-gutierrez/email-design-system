@@ -115,7 +115,9 @@ instead of failing silently.
 - **Visual direction** (optional) in every campaign: notes plus attachments of any file type.
   Attachments are assets with `ref: true`: kept out of Assets, search, the design preview and
   the public phone page. Images open in a full-screen viewer (swipe, drag, arrow keys, Esc).
-- **A/B test** (optional switch in Design): version B files are assets with `variant: 'B'`.
+- **A/B test** (v30: an optional switch under Priority): test the inbox headline and preview
+  (`subjectB`, `preheaderB`; blank means "same as A"), the design, or both. Version B files
+  are assets with `variant: 'B'`; B without its own design uses A's.
   An A | B switch appears in the campaign panel, Preview, and both phone views. Comments
   remember the version they were pinned on.
 - Top strip banner is marked Optional. Campaign panel header fixed on phones; the sign-in

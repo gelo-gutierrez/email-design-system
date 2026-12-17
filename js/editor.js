@@ -53,23 +53,30 @@ const Editor = {
       }).join('');
     };
     const dropHTML = (v) => `<button type="button" class="ed-drop" data-drop${v ? ` data-variant="${v}"` : ''}>${icon('upload', 20)}<span><b>${v ? `Upload version ${v}` : 'Upload design'}</b><span>Drop files here or click to browse. PNG, JPG, GIF, SVG or HTML.</span></span></button>`;
+    const verHead = (v, hint) => `<div class="ed-ver-h"><span class="ab-chip">${v}</span>Version ${v}${hint ? `<span class="fld-sub">${hint}</span>` : ''}</div>`;
     const designHTML = () => (c.ab ? ['A', 'B'].map((v) => `
         <div class="ed-ver">
-          <div class="ed-ver-h"><span class="ab-chip">${v}</span>Version ${v}</div>
+          ${verHead(v, v === 'B' ? 'Optional · uses A’s design if empty' : '')}
           ${dropHTML(v)}
           <div class="ed-files" data-files="${v}">${filesHTML(v)}</div>
         </div>`).join('') : `${dropHTML('')}<div class="ed-files" data-files="A">${filesHTML('A')}</div>`);
+    const subjectF = (f, label) => field(f, label, { sub: 'Subject line', max: 60, placeholder: f === 'subjectB' ? (c.subject ? `Same as A: ${c.subject}` : 'Same as version A') : 'What the subscriber sees first', tip: f === 'subjectB' ? '' : 'Gmail on iPhone shows about 35–40 characters.' });
+    const preF = (f, label) => field(f, label, { sub: 'Preheader text', max: 100, placeholder: f === 'preheaderB' ? (c.preheader ? `Same as A: ${c.preheader}` : 'Same as version A') : 'Supports the headline in the inbox', tip: f === 'preheaderB' ? '' : 'Shown after the subject line. 40–90 characters works well.' });
+    const inboxHTML = () => (c.ab ? `
+        <div class="ed-ver">${verHead('A')}${subjectF('subject', 'Headline')}${preF('preheader', 'Preview')}</div>
+        <div class="ed-ver">${verHead('B', 'Leave blank to use A’s')}${subjectF('subjectB', 'Headline')}${preF('preheaderB', 'Preview')}</div>`
+      : `${subjectF('subject', 'Headline')}${preF('preheader', 'Preview')}`);
     const el = h(`<div class="ed">
       <textarea class="ed-title" data-f="title" rows="1" placeholder="Untitled campaign" aria-label="Campaign name">${esc(c.title || '')}</textarea>
       <div class="ed-props">
         <div class="ed-prop"><span class="ed-prop-k">${icon('circle', 15)}Status</span><button type="button" class="ed-prop-v" data-p="status">${pill(c.status || 'todo')}</button></div>
-        <div class="ed-prop"><span class="ed-prop-k">${icon('calendar', 15)}Send</span><span class="ed-prop-row"><button type="button" class="ed-prop-v" data-p="date">${esc(Dates.fmt(c.sendDate, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }))}</button><span class="select-wrap sm"><select class="select sm" data-f="sendTime" aria-label="Send time">${TIMES.map((t) => `<option value="${t}"${t === (c.sendTime || '09:00') ? ' selected' : ''}>${Dates.time12(t)}</option>`).join('')}</select>${icon('chevronUpDown', 13)}</span></span></div>
+        <div class="ed-prop"><span class="ed-prop-k">${icon('calendar', 15)}Send</span><span class="ed-prop-row"><button type="button" class="ed-prop-v ed-prop-date" data-p="date"><span>${esc(Dates.fmt(c.sendDate, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }))}</span></button><span class="select-wrap sm"><select class="select sm" data-f="sendTime" aria-label="Send time">${TIMES.map((t) => `<option value="${t}"${t === (c.sendTime || '09:00') ? ' selected' : ''}>${Dates.time12(t)}</option>`).join('')}</select>${icon('chevronUpDown', 13)}</span></span></div>
         <div class="ed-prop"><span class="ed-prop-k">${icon('flag', 15)}Priority</span><button type="button" class="ed-prop-v" data-p="priority">${prio(c.priority || 'medium')}</button></div>
+        <label class="ed-prop ed-prop-ab"><span class="ed-prop-k">${icon('split', 15)}A/B test</span><span class="ed-prop-row"><input type="checkbox" class="switch" data-ab role="switch" ${c.ab ? 'checked' : ''} aria-label="A/B test"><span class="ed-prop-hint">${c.ab ? 'Test the headline, preview or design' : 'Optional'}</span></span></label>
       </div>
       <section class="ed-sec">
         <h3 class="ed-h">Inbox</h3>
-        ${field('subject', 'Headline', { sub: 'Subject line', max: 60, placeholder: 'What the subscriber sees first', tip: 'Gmail on iPhone shows about 35–40 characters.' })}
-        ${field('preheader', 'Preview', { sub: 'Preheader text', max: 100, placeholder: 'Supports the headline in the inbox', tip: 'Shown after the subject line. 40–90 characters works well.' })}
+        <div class="ed-inbox">${inboxHTML()}</div>
       </section>
       <section class="ed-sec">
         <h3 class="ed-h">Graphics copy</h3>
@@ -85,18 +92,14 @@ const Editor = {
           <span class="sr-only">Visual direction notes</span>
           <textarea class="input fld-in" data-f="direction" rows="3" placeholder="Describe the look you want: mood, colors, layout, photos, brands you like…">${esc(c.direction || '')}</textarea>
         </label>
-        <div class="ed-refs">
+        <div class="ed-refs${saved() && Store.refs(c.id).length ? ' has' : ''}">
           ${refsHTML()}
-          <button type="button" class="ed-ref-add" data-ref-add aria-label="Attach reference files">${icon('paperclip', 18)}<span>Attach</span></button>
+          <button type="button" class="ed-ref-add" data-ref-add aria-label="Attach reference files">${icon('paperclip', 16)}<span>Attach files</span></button>
         </div>
         <p class="fld-tip ed-ref-tip">Images, PDFs, docs, any file. Click an image to view it full size.</p>
       </section>
       <section class="ed-sec">
         <h3 class="ed-h">Design</h3>
-        <label class="ed-ab">
-          <span class="ed-ab-t"><b>A/B test<span class="fld-sub">Optional</span></b><span>Upload two versions, then switch between A and B in the preview.</span></span>
-          <input type="checkbox" class="switch" data-ab role="switch" ${c.ab ? 'checked' : ''} aria-label="A/B test">
-        </label>
         <div class="ed-design">${designHTML()}</div>
       </section>
     </div>`);
@@ -124,7 +127,7 @@ const Editor = {
         const k = p.dataset.p;
         if (k === 'status') Menu.open(p, STATUSES.map((s) => ({ html: pill(s.id), checked: s.id === c.status, onSelect: () => { save({ status: s.id }, 'status'); p.innerHTML = pill(s.id); } })));
         if (k === 'priority') Menu.open(p, PRIORITIES.map((s) => ({ html: prio(s.id), checked: s.id === c.priority, onSelect: () => { save({ priority: s.id }, 'priority'); p.innerHTML = prio(s.id); } })));
-        if (k === 'date') DatePop.open(p, c.sendDate, (d) => { save({ sendDate: d }, 'sendDate'); p.textContent = Dates.fmt(d, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }); }, { marked: markedDates() });
+        if (k === 'date') DatePop.open(p, c.sendDate, (d) => { save({ sendDate: d }, 'sendDate'); p.firstElementChild.textContent = Dates.fmt(d, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }); }, { marked: markedDates() });
         return;
       }
       const dz = e.target.closest('[data-drop]');
@@ -150,6 +153,8 @@ const Editor = {
     el.addEventListener('change', (e) => {
       if (!e.target.matches('[data-ab]')) return;
       save({ ab: e.target.checked }, 'ab');
+      el.querySelector('.ed-prop-hint').textContent = c.ab ? 'Test the headline, preview or design' : 'Optional';
+      el.querySelector('.ed-inbox').innerHTML = inboxHTML();
       el.querySelector('.ed-design').innerHTML = designHTML();
     });
     // Drag files onto an upload zone (design) or the attachments (visual direction).
@@ -171,7 +176,7 @@ const Editor = {
     const refreshFiles = () => {
       el.querySelectorAll('[data-files]').forEach((box) => { box.innerHTML = filesHTML(box.dataset.files); });
       const refs = el.querySelector('.ed-refs');
-      if (refs) { const add = refs.querySelector('[data-ref-add]'); refs.innerHTML = refsHTML(); refs.append(add); }
+      if (refs) { const add = refs.querySelector('[data-ref-add]'); refs.innerHTML = refsHTML(); refs.append(add); refs.classList.toggle('has', !!(saved() && Store.refs(c.id).length)); }
     };
     const unsub = Store.sub((topic) => { if (topic === 'assets') { refreshFiles(); if (o.onChange) o.onChange('assets', c); } });
     return { el, refreshFiles, get campaign() { return c; }, destroy() { unsub(); el.remove(); } };
@@ -362,7 +367,7 @@ const CampaignModal = {
       content.querySelector('[data-open-preview]').disabled = !curId;
       content.querySelector('[data-more]').disabled = !curId;
     };
-    const ctxFor = () => ({ surface: 'phone', dark, campaign: current(), brand: Store.brand(current().brandId), source: Store.designSource(curId ? current() : null), account: Store.me() });
+    const ctxFor = () => ({ surface: 'phone', dark, campaign: Store.shown(current()), brand: Store.brand(current().brandId), source: Store.designSource(curId ? current() : null), account: Store.me() });
     let showCopy = false;
     const isEmpty = () => !showCopy && Store.designSource(curId ? current() : null).kind === 'copy';
     const ensureCampaign = () => {
@@ -426,6 +431,7 @@ const CampaignModal = {
           flashSaved();
           if (f === 'title' || f === 'status' || f === 'sendDate') drawHead();
           if (f === 'ab') { syncSeg(); mountPhone(); return; }
+          if ((f === 'subjectB' || f === 'preheaderB') && Store.variant(current()) !== 'B') { Store.setVariant(curId, 'B'); syncSeg(); }
           refreshPhone();
         },
       });

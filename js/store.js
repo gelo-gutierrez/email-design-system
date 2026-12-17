@@ -210,9 +210,16 @@ const Store = {
   setVariant(campaignId, v) { this.s.ui.variants = Object.assign({}, this.s.ui.variants, { [campaignId]: v === 'B' ? 'B' : 'A' }); this.save(); }, // each view redraws itself
   /** The design files of one version. Without an A/B test only version A's files count. */
   versionAssets(c, v) { const want = v || this.variant(c); return this.assets(c.id).filter((a) => (a.variant === 'B' ? 'B' : 'A') === want); },
+  /** The campaign as the chosen version shows it: version B's inbox headline and preview, where filled in. */
+  shown(c) {
+    if (!c || this.variant(c) !== 'B') return c;
+    return Object.assign({}, c, { subject: c.subjectB || c.subject, preheader: c.preheaderB || c.preheader });
+  },
   designSource(c) {
     if (!c) return { kind: 'copy', count: 0 };
-    const files = this.versionAssets(c).filter((a) => Files.url(a.id));
+    // Version B without its own design uses version A's (the test may be on the inbox text only).
+    let files = this.versionAssets(c).filter((a) => Files.url(a.id));
+    if (!files.length && this.variant(c) === 'B') files = this.versionAssets(c, 'A').filter((a) => Files.url(a.id));
     const html = files.filter((a) => /html/.test(a.type)).pop();
     const imgs = files.filter((a) => /^image\//.test(a.type));
     if (html) return { kind: 'html', html: Files.text(html.id), name: html.name, count: 1 };

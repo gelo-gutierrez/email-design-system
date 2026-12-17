@@ -132,14 +132,16 @@ const PublicPhone = (() => {
     return seeds.get(a.id);
   }
   function source() {
-    const files = data.assets.filter((a) => (a.variant === 'B' ? 'B' : 'A') === ver()).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.uploadedAt).localeCompare(String(b.uploadedAt)));
+    const mine = (v) => data.assets.filter((a) => (a.variant === 'B' ? 'B' : 'A') === v);
+    const files = (ver() === 'B' && mine('B').length ? mine('B') : mine('A')).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.uploadedAt).localeCompare(String(b.uploadedAt)));
     const html = files.filter((a) => /html/.test(a.type) && texts.get(a.id)).pop();
     if (html) return { kind: 'html', html: cleanHTML(texts.get(html.id)), name: html.name, count: 1 };
     const imgs = files.filter((a) => /^image\//.test(a.type) && fileUrl(a));
     if (imgs.length) return { kind: 'images', urls: imgs.map(fileUrl), count: imgs.length };
     return { kind: 'copy', count: 0 };
   }
-  const ctx = () => ({ surface, dark: dark(), bare: true, campaign: data.campaign, brand: data.brand, source: source(), account: viewer });
+  const shown = () => { const c = data.campaign; return ver() === 'B' ? Object.assign({}, c, { subject: c.subjectB || c.subject, preheader: c.preheaderB || c.preheader }) : c; };
+  const ctx = () => ({ surface, dark: dark(), bare: true, campaign: shown(), brand: data.brand, source: source(), account: viewer });
 
   async function loadTexts() {
     texts.clear();

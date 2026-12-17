@@ -385,7 +385,7 @@ const PhoneView = (() => {
   const share = () => Store.prefs().phone || {};
   const dark = () => { const t = share().theme || 'auto'; return t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); };
   const target = () => Store.campaign(share().campaignId) || Store.campaign(Store.s.ui.previewCampaignId) || Store.defaultCampaign();
-  function ctx(c) { return { surface, dark: dark(), bare: true, campaign: c, brand: Store.brand(c.brandId), source: Store.designSource(c), account: Store.me() }; }
+  function ctx(c) { return { surface, dark: dark(), bare: true, campaign: Store.shown(c), brand: Store.brand(c.brandId), source: Store.designSource(c), account: Store.me() }; }
   function render(m) {
     main = m;
     const c = target();
