@@ -205,7 +205,7 @@ async function signin(body: any) {
 }
 
 /* ---------- Public phone previews: view only, no sign-in ---------- */
-const CAMPAIGN_FIELDS = ['title', 'subject', 'preheader', 'headline', 'subheadline', 'body', 'cta', 'banner', 'sendDate', 'sendTime', 'status', 'ab', 'subjectB', 'preheaderB'];
+const CAMPAIGN_FIELDS = ['title', 'subject', 'preheader', 'headline', 'subheadline', 'body', 'bodyHtml', 'cta', 'banner', 'sendDate', 'sendTime', 'status', 'ab', 'subjectB', 'preheaderB'];
 const BRAND_FIELDS = ['name', 'email', 'color', 'avatar', 'website', 'senderName', 'replyTo', 'address', 'timezone'];
 const pick = (o: any, keys: string[]) => Object.fromEntries(keys.filter((k) => o && o[k] !== undefined).map((k) => [k, o[k]]));
 
@@ -244,8 +244,13 @@ async function view(body: any) {
     admin.from('assets').select('id, data, updated_at').eq('brand_id', s.brand_id).eq('data->>campaignId', s.campaign_id),
   ]);
   if (!c || !b) return fail('This email was deleted.', 404);
+  // Images in the Body text (inline) may belong to the campaign this one was copied from.
+  const inBody = Array.from(String((c.data && c.data.bodyHtml) || '').matchAll(/data-aid="(a_[a-z0-9]+)"/gi), (m) => m[1]);
+  const have = new Set((files || []).map((f) => f.id));
+  const missing = inBody.filter((id) => !have.has(id)).slice(0, 100);
+  const extra = missing.length ? (await admin.from('assets').select('id, data, updated_at').eq('brand_id', s.brand_id).in('id', missing)).data || [] : [];
   // Visual-direction attachments (ref) are notes for the designer, not part of the email.
-  const list = (files || []).filter((f) => f.data && !f.data.ref && (f.data.path || f.data.seed));
+  const list = [...(files || []), ...extra].filter((f) => f.data && !f.data.ref && (f.data.path || f.data.seed));
   const version = await sha256([c.updated_at, b.updated_at, ...list.map((f) => `${f.id}:${f.updated_at}`).sort()].join('|'));
   if (body.since && body.since === version) return reply({ version, same: true });
   const paths = list.map((f) => f.data.path).filter(Boolean);
@@ -257,7 +262,7 @@ async function view(body: any) {
     brand: { id: b.id, ...pick(b.data, BRAND_FIELDS) },
     assets: list.map((f) => ({
       id: f.id, name: String(f.data.name || ''), type: String(f.data.type || ''), order: f.data.order ?? 0,
-      uploadedAt: String(f.data.uploadedAt || ''), seed: f.data.seed || null, variant: f.data.variant === 'B' ? 'B' : 'A',
+      uploadedAt: String(f.data.uploadedAt || ''), seed: f.data.seed || null, variant: f.data.variant === 'B' ? 'B' : 'A', inline: !!f.data.inline,
       url: f.data.path ? urlOf.get(f.data.path) || '' : '',
     })),
   });

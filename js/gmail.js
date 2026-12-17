@@ -81,7 +81,9 @@ const Gmail = (() => {
 
   /* ---------- Email body ---------- */
   function paragraphs(t) { return String(t || '').split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join(''); }
-  function copyTemplate(c, b) {
+  /** urlOf(assetId): where an image in the Body lives (the app's files, or a shared preview's). */
+  function copyTemplate(c, b, urlOf) {
+    const body = c.bodyHtml ? RichText.render(c.bodyHtml, urlOf || ((id) => Files.url(id)), { email: true }) : c.body ? paragraphs(c.body) : '';
     const domain = b.website || 'example.com';
     return `<div class="em" style="--em-brand:${esc(b.color || '#1d1d1f')}">
       ${c.banner ? `<div class="em-strip">${esc(c.banner)}</div>` : ''}
@@ -92,7 +94,7 @@ const Gmail = (() => {
           ${c.subheadline ? `<p class="em-sub">${esc(c.subheadline)}</p>` : ''}
           ${c.cta ? `<a class="em-btn" href="#" onclick="return false">${esc(c.cta)}</a>` : ''}
         </div>
-        ${c.body ? `<div class="em-body">${paragraphs(c.body)}</div>` : ''}
+        ${body ? `<div class="em-body">${body}</div>` : ''}
         <div class="em-foot">
           <p class="em-foot-name">${esc(b.name)}</p>
           ${b.address ? `<p>${esc(b.address)}</p>` : ''}
@@ -107,7 +109,7 @@ const Gmail = (() => {
     const inv = ctx.dark && ctx.surface !== 'desktop';
     if (src.kind === 'html') return `<div class="gm-email"><iframe class="gm-frame" title="Email content" sandbox="allow-same-origin" scrolling="no" data-inv="${inv ? 1 : 0}"></iframe></div>`;
     if (src.kind === 'images') return `<div class="gm-email${inv ? ' inv' : ''}"><div class="em-imgs">${(src.items || src.urls.map((url) => ({ url }))).map((m) => Media.tag(m.url, m.type)).join('')}</div></div>`;
-    return `<div class="gm-email${inv ? ' inv' : ''}">${copyTemplate(ctx.campaign, ctx.brand)}</div>`;
+    return `<div class="gm-email${inv ? ' inv' : ''}">${copyTemplate(ctx.campaign, ctx.brand, ctx.assetUrl)}</div>`;
   }
   function fillerBody(r) {
     return `<div class="gm-plain">${paragraphs(`Hi,\n\n${r.snippet}\n\nThanks,\n${r.from.split(' ')[0]}`)}${r.attach ? `<div class="gm-attach">${ms('image')}<span>${esc(r.attach)}</span></div>` : ''}</div>`;

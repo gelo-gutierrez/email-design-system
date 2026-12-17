@@ -210,12 +210,12 @@ const Store = {
   },
   byDate(date, brandId) { return this.campaigns(brandId).filter((c) => c.sendDate === date); },
   // Design files only. Visual-direction attachments (ref) are notes for the designer: see refs().
-  assets(campaignId) { return this.s.assets.filter((a) => a.campaignId === campaignId && !a.ref).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.uploadedAt.localeCompare(b.uploadedAt)); },
+  assets(campaignId) { return this.s.assets.filter((a) => a.campaignId === campaignId && !a.ref && !a.inline).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.uploadedAt.localeCompare(b.uploadedAt)); },
   refs(campaignId) { return this.s.assets.filter((a) => a.campaignId === campaignId && a.ref).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.uploadedAt.localeCompare(b.uploadedAt)); },
   /** The brand's own files (Brand Library), not tied to a campaign. */
   library(brandId) { const bid = brandId || this.s.activeBrandId; return this.s.assets.filter((a) => a.brandId === bid && a.lib); },
   updateAsset(id, patch) { const a = this.s.assets.find((x) => x.id === id); if (!a || !this.guard(a.brandId)) return; Object.assign(a, patch); this.commit('assets'); },
-  brandAssets(brandId) { const bid = brandId || this.s.activeBrandId; return this.s.assets.filter((a) => a.brandId === bid && !a.ref); },
+  brandAssets(brandId) { const bid = brandId || this.s.activeBrandId; return this.s.assets.filter((a) => a.brandId === bid && !a.ref && !a.inline); },
   /** A/B test: which version this browser is showing for a campaign ('A' when there's no test). */
   variant(c) { return c && c.ab && ((this.s.ui.variants || {})[c.id] === 'B') ? 'B' : 'A'; },
   setVariant(campaignId, v) { this.s.ui.variants = Object.assign({}, this.s.ui.variants, { [campaignId]: v === 'B' ? 'B' : 'A' }); this.save(); }, // each view redraws itself
@@ -413,7 +413,9 @@ const Uploads = {
     const c = Store.campaign(campaignId);
     if (!c) { toast('Choose a campaign first.'); return []; }
     if (!Store.guard(c.brandId)) return [];
-    const files = o.ref ? fileList : fileList.filter((f) => this.isAccepted(f));
+    // o.inline: images placed in the Body text, not design files.
+    const files = o.ref ? fileList : o.inline ? fileList.filter((f) => /^image\//.test(f.type)) : fileList.filter((f) => this.isAccepted(f));
+    const busy = o.inline && Cloud.on && files.length ? toast(`Adding ${files.length > 1 ? `${files.length} images` : 'image'}…`, { duration: 60000 }) : null;
     const skipped = fileList.length - files.length;
     const added = [];
     let order = (o.ref ? Store.refs(campaignId) : Store.assets(campaignId)).length;
@@ -431,16 +433,19 @@ const Uploads = {
       const a = { id, brandId: c.brandId, campaignId, name: f.name, type, size: f.size, width: d.width || null, height: d.height || null, uploadedAt: new Date().toISOString(), uploadedBy: Store.meId, order: order++ };
       if (path) a.path = path;
       if (o.ref) a.ref = true;
+      if (o.inline) a.inline = true;
       if (o.variant === 'B') a.variant = 'B';
       Store.s.assets.push(a);
       added.push(a);
     }
-    if (added.length) {
+    if (busy) busy();
+    if (added.length && o.inline) Store.commit('assets');
+    else if (added.length) {
       Store.log('upload', { brandId: c.brandId, campaignId, count: added.length });
       Store.commit('assets');
       toast(o.ref ? `Added ${plural(added.length, 'file')} to the visual direction` : `Uploaded ${plural(added.length, 'file')} to ${c.title || 'Untitled'}${o.variant ? ` · Version ${o.variant}` : ''}`, { icon: 'check' });
     }
-    if (skipped) toast(`${plural(skipped, 'file')} skipped. Use PNG, JPG, GIF, WebP, SVG, MP4 or HTML.`);
+    if (skipped) toast(o.inline ? 'Only images can go in the body text.' : `${plural(skipped, 'file')} skipped. Use PNG, JPG, GIF, WebP, SVG, MP4 or HTML.`);
     return added;
   },
   /** Brand Library: any file type, kept on the brand rather than a campaign. o.kind: the shelf being viewed. */

@@ -104,7 +104,11 @@ const Editor = {
         ${field('banner', 'Top strip banner', { sub: 'Optional', placeholder: 'Free shipping on orders $35+' })}
         ${field('headline', 'Headline', { placeholder: 'Main line on the design' })}
         ${field('subheadline', 'Subheadline', { sub: 'Optional', placeholder: 'Supporting line, if needed' })}
-        ${field('body', 'Body', { multiline: true, rows: 4, placeholder: 'Body copy. Leave a blank line between paragraphs.' })}
+        <div class="fld">
+          <span class="fld-top"><span class="fld-label">Body</span></span>
+          <div class="ed-rt" data-rt></div>
+          <span class="fld-tip ed-rt-tip">Type <kbd>/</kbd> for headings, tables, dividers and images. Select text to make it bold or change its size. Paste images straight in.</span>
+        </div>
         ${field('cta', 'Button', { sub: 'Call to action', placeholder: 'Shop now' })}
       </section>
       <section class="ed-sec">
@@ -132,6 +136,21 @@ const Editor = {
       $$('select, input[type=checkbox], [data-p]', el).forEach((n) => { n.disabled = true; });
     }
     $$('textarea', el).forEach((t) => requestAnimationFrame(() => autosize(t)));
+    // Body: rich text (headings, lists, tables, dividers, images).
+    const canEditBody = Store.canEdit(c.brandId || Store.s.activeBrandId);
+    RichText.mount(el.querySelector('[data-rt]'), {
+      html: c.bodyHtml || RichText.fromText(c.body),
+      editable: canEditBody,
+      placeholder: canEditBody ? 'Write the body copy, or type / for blocks' : '',
+      onChange: (html, text) => save({ bodyHtml: html, body: text }, 'body'),
+      upload: (files) => Uploads.add(files, ensure().id, { inline: true }),
+    });
+    // Images taken out of a body stay stored for a while (undo); clear ones no campaign uses any more.
+    if (saved() && canEditBody) {
+      const used = new Set(Store.s.campaigns.flatMap((x) => RichText.ids(x.bodyHtml)));
+      const old = Date.now() - 15 * 60000;
+      Store.s.assets.filter((a) => a.inline && a.campaignId === c.id && !used.has(a.id) && Date.parse(a.uploadedAt) < old).forEach((a) => Store.deleteAsset(a.id));
+    }
     if (o.focusTitle) requestAnimationFrame(() => { const t = el.querySelector('.ed-title'); t.focus(); });
 
     const save = (patch, f) => {

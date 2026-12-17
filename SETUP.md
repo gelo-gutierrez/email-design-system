@@ -158,3 +158,15 @@ instead of failing silently.
 - The number comes from `public.storage_usage()` (migrations `storage_usage_meter`, `storage_usage_admins_only`):
   the owner and brand admins only, sizes and a count, no file names. After upgrading the plan, change `Library.PLAN` in
   js/view-assets.js (and the `designs` bucket's file size limit).
+
+## v41: rich Body text (Dec 17)
+
+- The campaign Body is a Notion-style editor (js/richtext.js): select text for Bold / Italic / Underline /
+  Strikethrough / Link and "Turn into" (Text, Heading 1–3, Small text, lists, Quote); type `/` for blocks
+  (also Divider, Table, Image); Markdown shortcuts (`#`, `##`, `###`, `-`, `1.`, `>`, `---`); Tab moves
+  through table cells. Paste or drop images in.
+- Saved as `campaign.bodyHtml` (cleaned to a fixed set of tags, on save and again on display) plus plain
+  `campaign.body` for search. Older plain bodies open as paragraphs.
+- Body images are assets with `inline: true` (kept out of design files), referenced as `<img data-aid>`.
+  Unused ones older than 15 minutes are removed when the campaign is opened by an editor.
+- `proof` function v11: the public phone preview gets `bodyHtml` and the body images.

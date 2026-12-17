@@ -363,3 +363,28 @@
   .gm-m-page { transition: none; }
   .gm-rip { display: none; }
 }
+
+
+/* v40: rich Body text in the email */
+.em-body h1 { margin: 30px 0 12px; font-size: 28px; line-height: 1.15; letter-spacing: -0.02em; font-weight: 700; color: #1d1d1f; }
+.em-body h2 { margin: 26px 0 10px; font-size: 22px; line-height: 1.2; letter-spacing: -0.015em; font-weight: 700; color: #1d1d1f; }
+.em-body h3 { margin: 22px 0 8px; font-size: 18px; line-height: 1.3; font-weight: 700; color: #1d1d1f; }
+.em-body > :first-child { margin-top: 0; }
+.em-body p.sm { font-size: 13px; line-height: 1.55; color: #86868b; }
+.em-body ul, .em-body ol { margin: 0 0 18px; padding-left: 24px; }
+.em-body li { margin: 4px 0; }
+.em-body blockquote { margin: 0 0 18px; padding: 2px 0 2px 18px; border-left: 3px solid var(--em-brand); font-size: 18px; color: #1d1d1f; }
+.em-body hr { margin: 28px 0; border: 0; border-top: 1px solid #e5e5ea; }
+.em-body a { color: var(--em-brand); text-decoration: underline; }
+.em-body strong { color: #1d1d1f; }
+.em-body table { width: 100%; margin: 0 0 20px; border-collapse: collapse; table-layout: fixed; font-size: 14px; line-height: 1.45; }
+.em-body th, .em-body td { padding: 10px 12px; border-bottom: 1px solid #e5e5ea; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.em-body th { border-bottom: 2px solid #1d1d1f; font-weight: 700; color: #1d1d1f; }
+.em-body figure { margin: 0 0 20px; }
+.em-body figure img { display: block; width: 100%; height: auto; border-radius: 10px; }
+@container gmc (max-width: 480px) {
+  .em-body h1 { font-size: 24px; }
+  .em-body h2 { font-size: 20px; }
+  .em-body table { font-size: 13px; }
+  .em-body th, .em-body td { padding: 8px 6px; }
+}

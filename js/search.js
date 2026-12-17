@@ -227,7 +227,7 @@ const Search = (() => {
     rc.list.sort((a, b) => b.score - a.score || soon(a.item) - soon(b.item));
     add('c', 'Campaigns', rc, 8, (c) => campaignItem(c, toks));
 
-    const files = Store.s.assets.filter((a) => !a.ref && mine.has(a.brandId) && (a.lib || Store.campaign(a.campaignId)));
+    const files = Store.s.assets.filter((a) => !a.ref && !a.inline && mine.has(a.brandId) && (a.lib || Store.campaign(a.campaignId)));
     add('f', 'Files', rank(files, q, assetFields), 6, (a) => assetItem(a, toks));
 
     const notes = Store.s.comments.filter((m) => mine.has(m.brandId) && Store.campaign(m.campaignId));
