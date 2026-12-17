@@ -84,6 +84,14 @@ const Comments = (() => {
     return { px: clamp((e.clientX - r.left) / s, 0, layer.offsetWidth), py: clamp((e.clientY - r.top) / s, 0, layer.offsetHeight), s };
   }
 
+  /* The drag's start point and end point, as little squares (Figma-style). fx/fy: dragged left/up. */
+  const ENDS = '<span class="cm-end" data-end="a"></span><span class="cm-end" data-end="b"></span>';
+  function placeEnds(r, fx, fy) {
+    const a = r.querySelector('[data-end="a"]'), b = r.querySelector('[data-end="b"]');
+    a.style.left = fx ? '100%' : '0%'; a.style.top = fy ? '100%' : '0%';
+    b.style.left = fx ? '0%' : '100%'; b.style.top = fy ? '0%' : '100%';
+  }
+
   function onDown(e) {
     if (!ctx || !ctx.mode || e.button !== 0) return;
     if (e.target.closest('.cm-pin')) return;
@@ -100,6 +108,7 @@ const Comments = (() => {
         moved = true;
         rect = document.createElement('div');
         rect.className = 'cm-region drawing show';
+        rect.innerHTML = ENDS;
         layer.append(rect);
       }
       if (moved) {
@@ -107,6 +116,7 @@ const Comments = (() => {
         rect.style.top = `${Math.min(p0.py, p.py)}px`;
         rect.style.width = `${Math.abs(p.px - p0.px)}px`;
         rect.style.height = `${Math.abs(p.py - p0.py)}px`;
+        placeEnds(rect, p.px < p0.px, p.py < p0.py);
       }
     };
     const up = (ev) => {
@@ -119,7 +129,7 @@ const Comments = (() => {
       const p = local(ev);
       if (moved) {
         const x = Math.min(p0.px, p.px), y = Math.min(p0.py, p.py);
-        openComposer({ x: x / W, y: Math.round(y), w: Math.abs(p.px - p0.px) / W, h: Math.round(Math.abs(p.py - p0.py)) });
+        openComposer({ x: x / W, y: Math.round(y), w: Math.abs(p.px - p0.px) / W, h: Math.round(Math.abs(p.py - p0.py)), fx: p.px < p0.px, fy: p.py < p0.py });
       } else {
         openComposer({ x: p0.px / W, y: Math.round(p0.py), w: 0, h: 0 });
       }
@@ -138,6 +148,8 @@ const Comments = (() => {
       region = document.createElement('div');
       region.className = 'cm-region draft show';
       region.style.cssText = `left:${pos.x * 100}%;top:${pos.y}px;width:${pos.w * 100}%;height:${pos.h}px`;
+      region.innerHTML = ENDS;
+      placeEnds(region, pos.fx, pos.fy);
       layer.append(region);
     }
     layer.append(pin);

@@ -579,12 +579,35 @@ const Cloud = (() => {
   }
   function forget(a) { if (a && a.path) st.sb.storage.from(BUCKET).remove([a.path]).catch(() => {}); }
   /** The original file from storage, as uploaded (the browser saves it, it doesn't open it). */
+  /** Saves the exact bytes that were uploaded, under exactly the name they were uploaded with.
+      The file is fetched first and saved from this page, because a link to storage lets the
+      storage server name it (it can rewrite characters such as "–" or "é"). */
   async function download(a) {
-    const save = (href, name) => { const l = document.createElement('a'); l.href = href; if (name) l.download = name; document.body.append(l); l.click(); l.remove(); };
-    if (!a.path) { const u = url(a); if (u) save(u, a.name); else toast('The download didn’t start.'); return; }
-    const { data, error } = await st.sb.storage.from(BUCKET).createSignedUrl(a.path, 300, { download: a.name || true });
-    if (error || !data) { toast('The download didn’t start. Try again.'); return; }
-    save(data.signedUrl);
+    const name = fileName(a);
+    const save = (href, n) => { const l = document.createElement('a'); l.href = href; if (n) l.download = n; document.body.append(l); l.click(); l.remove(); };
+    const busy = (a.size || 0) > 4 * 1024 * 1024 ? toast(`Downloading ${name}…`, { duration: 120000 }) : null;
+    try {
+      let blob;
+      if (a.path) {
+        const { data, error } = await st.sb.storage.from(BUCKET).download(a.path);
+        if (error || !data) throw error || new Error('no file');
+        blob = data;
+      } else {
+        const u = url(a);
+        const r = u && await fetch(u);
+        if (!r || !r.ok) throw new Error('no file');
+        blob = await r.blob();
+      }
+      const href = URL.createObjectURL(blob);
+      save(href, name);
+      setTimeout(() => URL.revokeObjectURL(href), 60000);
+    } catch (e) {
+      // Fallback: let storage serve it as a download with the same name.
+      const { data } = a.path ? await st.sb.storage.from(BUCKET).createSignedUrl(a.path, 300, { download: name }) : { data: null };
+      if (data) save(data.signedUrl); else toast('The download didn’t start. Try again.');
+    } finally {
+      if (busy) busy();
+    }
   }
 
   /* ---------- Housekeeping: activity older than 60 days ---------- */

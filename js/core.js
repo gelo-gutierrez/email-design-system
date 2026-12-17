@@ -404,6 +404,9 @@ function confirmDialog({ title, message, confirmLabel = 'Delete', danger = true 
 }
 
 /* ---------- Toasts ---------- */
+/** Team roles in words. Clients view, comment and download only. */
+function roleLabel(r) { return r === 'admin' ? 'Admin' : r === 'client' ? 'Client' : 'Member'; }
+
 function toast(msg, o = {}) {
   const layer = document.getElementById('layer-toast');
   const t = h(`<div class="toast" role="status">${o.icon ? icon(o.icon, 16) : ''}<span>${esc(msg)}</span>${o.action ? `<button type="button">${esc(o.action.label)}</button>` : ''}</div>`);

@@ -139,3 +139,14 @@ instead of failing silently.
 - The Comment button shows its C shortcut (desktop only).
 - Campaigns have `designer` (a teammate id): set it in the campaign panel or the To-Do Designer column;
   the board card shows their avatar. Assigning logs an `assign` activity, which notifies that person.
+
+## v36: Brand Library, Client role, comment area polish, exact download names (Dec 17)
+
+- Assets is now the **Brand Library** (`#/assets`): brand files not tied to a campaign (`asset.lib = true`,
+  `campaignId: null`, `kind`: image | gif | video | logo | font | guide | other, guessed on upload and
+  changeable in the viewer). Filters, search, sort, drop-anywhere upload, font previews, PDF viewer.
+- **Client** team role: view, comment and download. Enforced in the database (migration
+  `client_role_view_comment_download`, `is_editor()`), in the `proof` function (invite accepts `client`, v10)
+  and in the app (`Store.guard`, `body.is-client`, read-only campaign panel).
+- Comment areas: dashed stroke, square start/end points, 2% fill. Send button centered. Search bars: one stroke.
+- Downloads fetch the original bytes and save them under the exact uploaded name (Cloud.download).

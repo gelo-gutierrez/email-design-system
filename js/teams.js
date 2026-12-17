@@ -273,6 +273,7 @@ const Notify = {
       task: `added ${c ? title : 'a task'}`,
       status: `moved ${title} to ${statusLabel(a.status)}`,
       upload: `uploaded ${plural(a.count || 1, 'file')} to ${title}`,
+      library: `added ${plural(a.count || 1, 'file')} to the ${brand} Brand Library`,
       join: `joined the ${brand} team`,
       added: `added ${Store.user(a.ref).name} to ${brand}`,
       assign: a.ref === a.actor ? `is designing ${title}` : `made ${Store.user(a.ref).name} the designer of ${title}`,
@@ -288,7 +289,7 @@ const Notify = {
   go(a) {
     if (a.brandId !== Store.s.activeBrandId && Store.isMember(a.brandId)) App.switchBrand(a.brandId, { quiet: true });
     const c = a.campaignId && Store.campaign(a.campaignId);
-    if (!c) { if (a.type === 'join' || a.type === 'added') location.hash = '#/settings'; return; }
+    if (!c) { if (a.type === 'join' || a.type === 'added') location.hash = '#/settings'; if (a.type === 'library') location.hash = '#/assets'; return; }
     if (a.type === 'task' || a.type === 'status') { CampaignModal.open(c.sendDate, c.id); return; }
     App.openPreview(c.id);
     if ((a.type === 'comment' || a.type === 'reply') && a.ref) setTimeout(() => PreviewView.focus(a.ref), 380);

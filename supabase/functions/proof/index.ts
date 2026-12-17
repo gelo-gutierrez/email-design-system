@@ -2,7 +2,8 @@
 // Runs on Supabase with its own service access; no keys live in the website.
 //
 //   invite  {email, brandId, role}  admin of that brand (or owner) -> adds the
-//                                   person, emails them (Supabase Auth email) and
+//                                   person (role admin | member | client),
+//                                   emails them (Supabase Auth email) and
 //                                   returns a 7-day backup link token
 //   link    {userId?, kind}         a sign-in token for yourself ('signin' for
 //                                   another device, 'phone' for 15 minutes), or
@@ -90,7 +91,7 @@ async function invite(me: { id: string; owner: boolean }, body: any) {
   const t0 = Date.now();
   const email = String(body.email || '').trim().toLowerCase();
   const brandId = String(body.brandId || '');
-  const role = body.role === 'admin' ? 'admin' : 'member';
+  const role = body.role === 'admin' ? 'admin' : body.role === 'client' ? 'client' : 'member';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail('Enter a valid email address.');
   // Everything we need to know, fetched at the same time.
   const [{ data: brand }, isAdmin, { data: mine }, { data: found }] = await Promise.all([

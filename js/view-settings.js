@@ -24,7 +24,7 @@ const SettingsView = (() => {
           <div class="set-nav-h">You</div>
           <button type="button" class="set-nav-i${sel === 'profile' ? ' on' : ''}" data-sel="profile">${avatar(me, 32)}<span class="set-nav-t"><b>${esc(me.name)}</b><span>${esc(me.role || 'Profile')}</span></span></button>
           <div class="set-nav-h">Your brands<span>${brands.length}</span></div>
-          ${brands.map((b) => `<button type="button" class="set-nav-i${sel === b.id ? ' on' : ''}" data-sel="${esc(b.id)}" title="Switch to ${esc(b.name)}">${avatar(b, 32, { square: true, max: 1 })}<span class="set-nav-t"><b>${esc(b.name)}</b><span>${esc(plural(Object.keys(b.members || {}).length, 'person', 'people'))} · ${Store.teamRole(b.id) === 'admin' ? 'Admin' : 'Member'}</span></span>${b.id === Store.s.activeBrandId ? '<span class="badge">Active</span>' : ''}</button>`).join('')}
+          ${brands.map((b) => `<button type="button" class="set-nav-i${sel === b.id ? ' on' : ''}" data-sel="${esc(b.id)}" title="Switch to ${esc(b.name)}">${avatar(b, 32, { square: true, max: 1 })}<span class="set-nav-t"><b>${esc(b.name)}</b><span>${esc(plural(Object.keys(b.members || {}).length, 'person', 'people'))} · ${roleLabel(Store.teamRole(b.id))}</span></span>${b.id === Store.s.activeBrandId ? '<span class="badge">Active</span>' : ''}</button>`).join('')}
           ${Store.isOwner() ? `<button type="button" class="set-nav-add" data-add-brand>${icon('plus', 15)}Add brand</button>` : ''}
           ${others.length ? `<div class="set-nav-h">Other brands<span>${others.length}</span></div>
           ${others.map((b) => `<button type="button" class="set-nav-i dim${sel === b.id ? ' on' : ''}" data-sel="${esc(b.id)}">${avatar(b, 32, { square: true, max: 1 })}<span class="set-nav-t"><b>${esc(b.name)}</b><span>${b.open || Store.isOwner() ? 'Open to join' : 'Invite only'}</span></span></button>`).join('')}` : ''}
@@ -33,6 +33,8 @@ const SettingsView = (() => {
       </div>
     </div>`;
     root = main.firstElementChild;
+    // Clients see the brand's details but can't change them.
+    if (sel !== 'profile' && Store.isClient(sel)) $$('[data-bf], [data-color], [data-hex]', root).forEach((n) => { n.disabled = true; });
     bind();
   }
 
@@ -54,20 +56,20 @@ const SettingsView = (() => {
           const pending = Cloud.on && !isMe && !(raw && raw.name);
           return `<div class="row member${pending ? ' pending' : ''}">${avatar(u, 30)}<span class="member-t"><b>${esc(pending && u.email ? u.email : u.name)}${isMe ? ' <span class="muted">(you)</span>' : ''}</b><span>${pending ? `<span class="member-invited">${icon('envelope', 12)}Invite sent</span> · hasn’t joined yet` : esc(u.role || u.email || '')}</span></span>
             ${pending && manage && u.email ? `<button type="button" class="btn btn-ghost sm" data-resend="${esc(u.email)}" data-resend-role="${esc(u.teamRole)}">Resend</button>` : ''}
-            ${manage && !lastAdmin ? `<span class="select-wrap bare sm"><select class="row-sel" data-team-role="${esc(u.id)}" aria-label="Team role for ${esc(u.name)}"><option value="admin"${u.teamRole === 'admin' ? ' selected' : ''}>Admin</option><option value="member"${u.teamRole === 'member' ? ' selected' : ''}>Member</option></select>${icon('chevronUpDown', 12)}</span>` : `<span class="member-role">${u.teamRole === 'admin' ? 'Admin' : 'Member'}</span>`}
+            ${manage && !lastAdmin ? `<span class="select-wrap bare sm"><select class="row-sel" data-team-role="${esc(u.id)}" aria-label="Team role for ${esc(u.name)}"><option value="admin"${u.teamRole === 'admin' ? ' selected' : ''}>Admin</option><option value="member"${u.teamRole === 'member' ? ' selected' : ''}>Member</option><option value="client"${u.teamRole === 'client' ? ' selected' : ''}>Client</option></select>${icon('chevronUpDown', 12)}</span>` : `<span class="member-role">${roleLabel(u.teamRole)}</span>`}
             ${Cloud.on && manage && !isMe ? `<button type="button" class="icon-btn sm" data-signin-link="${esc(u.id)}" aria-label="Sign-in link for ${esc(u.name)}" title="Make a sign-in link">${icon('share', 15)}</button>` : ''}
             ${(manage || isMe) && !lastAdmin ? `<button type="button" class="icon-btn sm" data-rm-member="${esc(u.id)}" aria-label="${isMe ? 'Leave this team' : `Remove ${esc(u.name)}`}" title="${isMe ? 'Leave team' : 'Remove from team'}">${icon(isMe ? 'signOut' : 'x', 15)}</button>` : '<span class="member-sp"></span>'}
           </div>`;
         }).join('')}
         ${manage ? `<form class="row member-add" data-invite autocomplete="off">
           <span class="member-add-in"><input class="row-in" name="who" placeholder="Add by name or email" aria-label="Add a person by name or email" autocomplete="off"></span>
-          <span class="select-wrap bare sm"><select class="row-sel" name="role" aria-label="Team role"><option value="member">Member</option><option value="admin">Admin</option></select>${icon('chevronUpDown', 12)}</span>
+          <span class="select-wrap bare sm"><select class="row-sel" name="role" aria-label="Team role" title="Client: can view, comment and download, but not edit"><option value="member">Member</option><option value="admin">Admin</option><option value="client">Client</option></select>${icon('chevronUpDown', 12)}</span>
           <button type="submit" class="btn btn-secondary sm">${icon('plus', 14)}${Cloud.on ? 'Invite' : 'Add'}</button>
         </form>` : ''}
         ${manage && Cloud.on ? Cloud.waiting.map((w) => `<div class="row member pending">${avatar({ name: w.email }, 30)}<span class="member-t"><b>${esc(w.email)}</b><span>Signed up, not on a team yet</span></span><button type="button" class="btn btn-secondary sm" data-adopt="${esc(w.email)}" aria-label="Add ${esc(w.email)} to ${esc(b.name)}">${icon('plus', 14)}Add</button></div>`).join('') : ''}
       </div>
       <p class="group-note">${manage
-        ? (Cloud.on ? 'Inviting emails them a link to join this brand; it creates their account if they don’t have one. Only this team can see the brand’s campaigns, files and comments. Admins manage the team; members do the work.' : 'Admins manage the team; members do the work. Only this team sees the brand’s campaigns, files and comments.')
+        ? (Cloud.on ? 'Inviting emails them a link to join this brand; it creates their account if they don’t have one. Only this team can see the brand’s campaigns, files and comments. Admins manage the team, members do the work, and clients can view, comment and download.' : 'Admins manage the team, members do the work, and clients can view, comment and download. Only this team sees the brand’s campaigns, files and comments.')
         : mine ? 'Only admins can change who’s on this team.' : ''}</p>`;
   }
 
@@ -81,7 +83,7 @@ const SettingsView = (() => {
       return `<div class="set-hero"><div class="set-photo">${avatar(b, 76, { square: true, max: 1 })}</div><div class="set-hero-t"><h2>${esc(b.name)}</h2><p>${esc(b.industry || 'Brand')}${b.website ? ` · ${esc(b.website)}` : ''}</p></div></div>
         ${joinBanner(b)}
         <h3 class="group-title">Team<span class="group-count">${plural(Store.members(b.id).length, 'person', 'people')}</span></h3>
-        <div class="group">${Store.members(b.id).map((u) => `<div class="row member">${avatar(u, 30)}<span class="member-t"><b>${esc(u.name)}</b><span>${esc(u.role || '')}</span></span><span class="member-role">${u.teamRole === 'admin' ? 'Admin' : 'Member'}</span></div>`).join('') || '<div class="row muted">Nobody yet</div>'}</div>`;
+        <div class="group">${Store.members(b.id).map((u) => `<div class="row member">${avatar(u, 30)}<span class="member-t"><b>${esc(u.name)}</b><span>${esc(u.role || '')}</span></span><span class="member-role">${roleLabel(u.teamRole)}</span></div>`).join('') || '<div class="row muted">Nobody yet</div>'}</div>`;
     }
     const manage = Store.canManage(b.id);
     return `
@@ -143,7 +145,7 @@ const SettingsView = (() => {
       <p class="group-note">Your name, role and photo are what teammates see on comments, tasks and the online list.</p>
       <h3 class="group-title">Your teams<span class="group-count">${teams.length}</span></h3>
       <div class="group">
-        ${teams.map((b) => `<div class="row member">${avatar(b, 30, { square: true, max: 1 })}<span class="member-t"><b>${esc(b.name)}</b><span>${esc(plural(Object.keys(b.members || {}).length, 'person', 'people'))}</span></span><span class="member-role">${Store.teamRole(b.id) === 'admin' ? 'Admin' : 'Member'}</span><button type="button" class="btn btn-ghost sm" data-open-brand="${esc(b.id)}">Open</button></div>`).join('')}
+        ${teams.map((b) => `<div class="row member">${avatar(b, 30, { square: true, max: 1 })}<span class="member-t"><b>${esc(b.name)}</b><span>${esc(plural(Object.keys(b.members || {}).length, 'person', 'people'))}</span></span><span class="member-role">${roleLabel(Store.teamRole(b.id))}</span><button type="button" class="btn btn-ghost sm" data-open-brand="${esc(b.id)}">Open</button></div>`).join('')}
         ${Store.isOwner() && Store.s.brands.length > teams.length ? `<button type="button" class="row-btn" data-joindlg>${icon('users', 16)}Join another team</button>` : ''}
       </div>
       ${Cloud.on ? `<div class="group"><button type="button" class="row-btn" data-mylink>${icon('qr', 16)}Sign in on another device</button></div>

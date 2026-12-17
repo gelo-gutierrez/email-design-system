@@ -262,3 +262,8 @@ revoke all on public.tickets from anon, authenticated;
 --   proof_grant_server_access: the server function (service_role) gets table access; this project grants none by default.
 --   proof_owner_only_brands_invite_only_teams: only the owner creates or deletes brands; teammates see only their
 --   brands; only a brand's admins (or the owner) add people; brands.open is now always false.
+-- Applied 2026-12-17 as migration client_role_view_comment_download:
+--   brand_members.role may be 'client'. New is_editor(brand) = owner, or on the team and not a client.
+--   campaigns and assets: the team reads; only editors insert, update or delete.
+--   brands: only editors (or the owner) update. storage 'designs': the team reads; only editors upload or delete.
+--   comments and activity stay open to the whole team, so clients can comment.

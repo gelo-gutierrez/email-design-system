@@ -188,7 +188,7 @@ const Search = (() => {
     { id: 'calendar', label: 'Calendar', icon: 'calendar', words: 'schedule month plan dates' },
     { id: 'preview', label: 'Preview', icon: 'display', words: 'gmail inbox email phone desktop tablet dark mode' },
     { id: 'todo', label: 'To-Do', icon: 'checklist', words: 'todo tasks kanban board table list status' },
-    { id: 'assets', label: 'Assets', icon: 'photos', words: 'files uploads designs images download' },
+    { id: 'assets', label: 'Brand Library', icon: 'layers', words: 'assets files uploads logos fonts guidelines images gifs videos download brand library' },
     { id: 'settings', label: 'Account Settings', icon: 'gear', words: 'settings profile account team brand members invite' },
   ];
   const ACTIONS = [
@@ -227,7 +227,7 @@ const Search = (() => {
     rc.list.sort((a, b) => b.score - a.score || soon(a.item) - soon(b.item));
     add('c', 'Campaigns', rc, 8, (c) => campaignItem(c, toks));
 
-    const files = Store.s.assets.filter((a) => !a.ref && mine.has(a.brandId) && Store.campaign(a.campaignId));
+    const files = Store.s.assets.filter((a) => !a.ref && mine.has(a.brandId) && (a.lib || Store.campaign(a.campaignId)));
     add('f', 'Files', rank(files, q, assetFields), 6, (a) => assetItem(a, toks));
 
     const notes = Store.s.comments.filter((m) => mine.has(m.brandId) && Store.campaign(m.campaignId));
@@ -261,8 +261,8 @@ const Search = (() => {
     const u = Files.url(a.id);
     const th = /^image\//.test(a.type) && u ? `<img src="${esc(u)}" alt="">` : Media.isVideo(a.type) && u ? Media.tag(esc(u), a.type) : icon(/html/.test(a.type) ? 'code' : 'file', 16);
     return {
-      html: `<span class="spot-ic thumb">${th}</span><span class="spot-t"><span class="spot-n">${mark(a.name, toks)}</span><span class="spot-s">${esc(fileKind(a))} · ${esc(c.title || 'Untitled')} · ${esc(Dates.short(c.sendDate))}${brandNote(a.brandId)}</span></span>`,
-      go: () => { inBrand(a.brandId); AssetsView.show(a.id); },
+      html: `<span class="spot-ic thumb">${th}</span><span class="spot-t"><span class="spot-n">${mark(a.name, toks)}</span><span class="spot-s">${esc(fileKind(a))} · ${c ? `${esc(c.title || 'Untitled')} · ${esc(Dates.short(c.sendDate))}` : 'Brand Library'}${brandNote(a.brandId)}</span></span>`,
+      go: () => { inBrand(a.brandId); if (c) App.openPreview(c.id); else AssetsView.show(a.id); },
     };
   }
   function commentItem(m, toks) {

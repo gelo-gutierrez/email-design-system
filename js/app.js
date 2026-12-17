@@ -101,7 +101,7 @@ const App = {
     const main = $('#main');
     main.dataset.view = this.route;
     this.current.render(main);
-    const titles = { calendar: 'Calendar', preview: 'Preview', todo: 'To-Do', assets: 'Assets', settings: 'Account Settings', phone: 'Gmail preview' };
+    const titles = { calendar: 'Calendar', preview: 'Preview', todo: 'To-Do', assets: 'Brand Library', settings: 'Account Settings', phone: 'Gmail preview' };
     $('.topbar-t').textContent = titles[this.route];
     const b = Store.brand();
     $('.tb-brand').textContent = b ? b.name : '';
@@ -139,6 +139,7 @@ const App = {
   renderSidebar() {
     const b = Store.brand();
     if (!b) return;
+    document.body.classList.toggle('is-client', Store.isClient(b.id));
     const me = Store.me();
     // Only work still to do: approved and sent campaigns don't count.
     const open = Store.campaigns().filter((c) => c.status !== 'sent' && c.status !== 'approved').length;
@@ -154,7 +155,7 @@ const App = {
         ${item('calendar', 'Calendar', 'calendar')}
         ${item('preview', 'Preview', 'display')}
         ${item('todo', 'To-Do', 'checklist', open)}
-        ${item('assets', 'Assets', 'photos')}
+        ${item('assets', 'Brand Library', 'layers')}
       </nav>
       ${next.length ? `<div class="sb-sec"><div class="sb-sec-h">Up next</div>${next.map((c) => {
         const d = Dates.parse(c.sendDate);

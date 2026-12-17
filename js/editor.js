@@ -11,7 +11,8 @@ const Designer = {
   user(c) { return c && c.designer && Store.s.people.some((p) => p.id === c.designer) ? Store.user(c.designer) : null; },
   label(c, size = 20) {
     const u = this.user(c);
-    return u ? `${avatar(u, size)}<span class="ds-name">${esc(u.name)}${u.id === Store.meId ? ' <span class="muted">(you)</span>' : ''}</span>` : `<span class="ds-ph">${icon('plus', 13)}Assign designer</span>`;
+    if (!u) return Store.canEdit(c && c.brandId) ? `<span class="ds-ph">${icon('plus', 13)}Assign designer</span>` : '<span class="ds-ph">None</span>';
+    return `${avatar(u, size)}<span class="ds-name">${esc(u.name)}${u.id === Store.meId ? ' <span class="muted">(you)</span>' : ''}</span>`;
   },
   /** Opens the teammate list; onPick(userId or '') after a choice. */
   menu(anchor, c, onPick) {
@@ -124,6 +125,12 @@ const Editor = {
       </section>
     </div>`);
     container.append(el);
+    // Clients read the brief, they don't edit it: text stays selectable to copy.
+    if (!Store.canEdit(c.brandId || Store.s.activeBrandId)) {
+      el.classList.add('ro');
+      $$('textarea, input:not([type=checkbox])', el).forEach((n) => { n.readOnly = true; n.placeholder = ''; });
+      $$('select, input[type=checkbox], [data-p]', el).forEach((n) => { n.disabled = true; });
+    }
     $$('textarea', el).forEach((t) => requestAnimationFrame(() => autosize(t)));
     if (o.focusTitle) requestAnimationFrame(() => { const t = el.querySelector('.ed-title'); t.focus(); });
 
@@ -411,7 +418,9 @@ function fileKind(a) {
   if (/quicktime/.test(a.type)) return 'MOV';
   if (/^video\//.test(a.type)) return (/video\/(\w+)/.exec(a.type)[1] || 'Video').toUpperCase();
   const m = /image\/(\w+)/.exec(a.type);
-  return m ? m[1].toUpperCase().replace('JPEG', 'JPG') : 'File';
+  if (m) return m[1].toUpperCase().replace('JPEG', 'JPG');
+  const e = /\.([a-z0-9]{1,6})$/i.exec(a.name || '');
+  return e ? e[1].toUpperCase() : 'File';
 }
 function markedDates() {
   const m = new Map();
