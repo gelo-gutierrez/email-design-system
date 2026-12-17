@@ -172,3 +172,4 @@ instead of failing silently.
 - `proof` function v11: the public phone preview gets `bodyHtml` and the body images.
 - v44: a button bar along the bottom of the Body box (text style, bold, italic, underline, strikethrough,
   link, bullets, numbers, quote, divider, table, image). The `/` menu now opens after any typed slash.
+- v45: pasting files (screenshots, copied images, files copied in Finder) into the Visual direction notes attaches them.

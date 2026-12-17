@@ -115,13 +115,13 @@ const Editor = {
         <h3 class="ed-h">Visual direction<span class="fld-sub">Optional</span></h3>
         <label class="fld">
           <span class="sr-only">Visual direction notes</span>
-          <textarea class="input fld-in" data-f="direction" rows="3" placeholder="Describe the look you want: mood, colors, layout, photos, brands you like…">${esc(c.direction || '')}</textarea>
+          <textarea class="input fld-in" data-f="direction" rows="3" placeholder="Describe the look you want: mood, colors, layout, photos, brands you like… Paste images here to attach them.">${esc(c.direction || '')}</textarea>
         </label>
         <div class="ed-refs${saved() && Store.refs(c.id).length ? ' has' : ''}">
           ${refsHTML()}
           <button type="button" class="ed-ref-add" data-ref-add aria-label="Attach reference files">${icon('paperclip', 16)}<span>Attach files</span></button>
         </div>
-        <p class="fld-tip ed-ref-tip">Images, PDFs, docs, any file. Click an image to view it full size.</p>
+        <p class="fld-tip ed-ref-tip">Paste images into the notes box, drop files here, or attach them. Any file type. Click an image to view it full size.</p>
       </section>
       <section class="ed-sec">
         <h3 class="ed-h">Design</h3>
@@ -220,6 +220,17 @@ const Editor = {
       await Uploads.add(files, cc.id, z.matches('.ed-refs') ? { ref: true } : { variant: z.dataset.variant || undefined });
       refreshFiles();
       if (o.onChange) o.onChange('assets', cc);
+    });
+    // Paste files (screenshots, copied images, files copied in Finder) into Visual direction: they attach.
+    el.addEventListener('paste', async (e) => {
+      if (e.defaultPrevented || !e.target.closest || !e.target.closest('[data-f="direction"], .ed-refs')) return;
+      const files = Array.from((e.clipboardData && e.clipboardData.files) || []);
+      if (!files.length) return; // plain text pastes as usual
+      e.preventDefault();
+      const cc = ensure();
+      const added = await Uploads.add(files, cc.id, { ref: true });
+      refreshFiles();
+      if (added.length && o.onChange) o.onChange('assets', cc);
     });
     const refreshFiles = () => {
       el.querySelectorAll('[data-files]').forEach((box) => { Media.keep(box, () => { box.innerHTML = filesHTML(box.dataset.files); }); });
