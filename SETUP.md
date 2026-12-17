@@ -95,4 +95,9 @@ instead of failing silently.
 - The Vercel project is linked to the GitHub repo. To release, commit and `git push`: Vercel deploys `main` to the live address.
 - Bump `?v=NN` in `index.html` with each release so phones and browsers pick up the new files at once.
 - `.vercelignore` keeps `supabase/` and these notes off the website. Database and function changes still go to Supabase separately.
-- The old `site` folder in Supabase Storage (v1 to v25) is no longer used and can be deleted later.
+- The old `site` folder in Supabase Storage was deleted on Dec 17, and the `site-upload` function now just answers "Not found". Uploaded designs live in the separate private `designs` folder.
+
+## v26: new sign-in screen
+- Full-bleed meadow photo from the Figma file (Proof - Email Marketing System, frame "Desktop - 3"), white type, translucent help cards.
+- Files are in `img/signin/`: the original 4095 px `meadow.png` stays in the repo but isn't deployed; the site uses compressed copies at 900, 1440 and 2560 px wide (70 to 440 KB), picked by screen size.
+- Short laptop screens get slightly tighter spacing so nothing scrolls; phones get smaller type.

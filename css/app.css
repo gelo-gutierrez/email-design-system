@@ -1279,3 +1279,60 @@ body.phone-dark .main[data-view="phone"] { background: #1f1f1f; }
 .mn-t b span { font-weight: 400; opacity: 0.7; }
 .mn-t > span { font-size: 11.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mn-i.on .mn-t > span { color: rgba(255, 255, 255, 0.8); }
+
+/* ---------- Sign in: full-bleed photo (Figma "Desktop - 3") ---------- */
+.app.app-si { background: #141414; color: #fff; }
+.si { position: relative; isolation: isolate; min-height: 100%; display: flex; flex-direction: column; align-items: center; padding: max(52px, env(safe-area-inset-top)) 20px max(44px, env(safe-area-inset-bottom)); }
+.si-bg { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; object-position: 50% 72%; pointer-events: none; user-select: none; }
+.si-col { width: min(587px, 100%); display: flex; flex-direction: column; align-items: center; gap: 32px; }
+.si-head { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 28px; text-align: center; }
+.si-logo { display: block; width: 64px; height: 64px; }
+.si-titles { width: 100%; display: flex; flex-direction: column; gap: 20px; }
+.si h1 { font-size: clamp(36px, 7vw, 48px); font-weight: 600; line-height: normal; letter-spacing: -0.04em; color: #fff; }
+.si-sub { font-size: clamp(17px, 2.6vw, 22px); line-height: 1.3; letter-spacing: -0.03em; color: #fff; opacity: 0.8; text-wrap: balance; }
+.si-sub b { font-weight: 600; }
+.si-tips { width: 100%; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
+.si-tips li { display: flex; gap: 12px; align-items: flex-start; padding: 24px; border-radius: 18px; background: rgba(0, 30, 71, 0.15); }
+.si-ic { flex: none; display: block; width: 29px; height: 29px; }
+.si-tips p { flex: 1; min-width: 0; font-size: 20px; line-height: 1.45; letter-spacing: -0.03em; color: rgba(255, 255, 255, 0.7); }
+.si-tips b { font-weight: 500; color: #fff; }
+.si-foot { margin-top: auto; padding-top: 48px; font-size: 16px; line-height: 1.3; letter-spacing: -0.03em; color: #fff; text-align: center; }
+.si-err { width: 100%; padding: 12px 16px; border-radius: 12px; background: rgba(255, 69, 58, 0.22); font-size: 15px; line-height: 1.4; color: #fff; text-align: center; }
+.si-err[hidden] { display: none; }
+.si-form { width: 100%; display: flex; flex-direction: column; gap: 12px; }
+.si-input { width: 100%; height: 52px; padding: 0 18px; border: 0; border-radius: 14px; background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22); font: inherit; font-size: 17px; color: #fff; outline: none; }
+.si-input::placeholder { color: rgba(255, 255, 255, 0.6); }
+.si-input:focus-visible { box-shadow: inset 0 0 0 2px #fff; }
+.si-btn { width: 100%; height: 52px; border: 0; border-radius: 14px; background: #fff; font: inherit; font-size: 17px; font-weight: 600; letter-spacing: -0.02em; color: #141414; cursor: pointer; transition: transform 0.1s ease-out, opacity 0.15s; }
+.si-btn:active { transform: scale(0.98); }
+.si-btn:disabled { opacity: 0.6; cursor: default; }
+.si-btn:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+@media (max-width: 720px) {
+  .si { padding-top: max(40px, env(safe-area-inset-top)); }
+  .si-col { gap: 24px; }
+  .si-head { gap: 20px; }
+  .si-logo { width: 52px; height: 52px; }
+  .si-titles { gap: 12px; }
+  .si-tips { gap: 10px; }
+  .si-tips li { padding: 16px 18px; border-radius: 16px; }
+  .si-ic { width: 24px; height: 24px; }
+  .si-tips p { font-size: 16px; }
+  .si-foot { font-size: 14px; }
+}
+@media (min-width: 721px) and (max-height: 860px) {
+  .si { padding-top: 36px; padding-bottom: 28px; }
+  .si-col { gap: 24px; }
+  .si-head { gap: 20px; }
+  .si-logo { width: 52px; height: 52px; }
+  .si h1 { font-size: 42px; }
+  .si-titles { gap: 12px; }
+  .si-sub { font-size: 19px; }
+  .si-tips { gap: 10px; }
+  .si-tips li { padding: 18px 22px; }
+  .si-ic { width: 26px; height: 26px; }
+  .si-tips p { font-size: 17.5px; }
+  .si-foot { padding-top: 28px; font-size: 15px; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .si-tips li { background: rgba(0, 20, 48, 0.72); }
+}

@@ -8,39 +8,53 @@
 const SignIn = {
   show(o = {}) {
     const app = $('#app');
-    app.className = 'app app-gate';
+    app.className = 'app app-gate app-si';
     app.removeAttribute('aria-busy');
     const draw = (sentTo) => {
-      app.innerHTML = `<main class="gate">
-        <div class="gate-card">
-          <div class="gate-mark logo" aria-hidden="true">${proofMark(56)}</div>
-          ${sentTo ? `
-            <h1>Check your email</h1>
-            <p>We sent a sign-in link to <b>${esc(sentTo)}</b>. Open it on this device to get into Proof.</p>
-            <button type="button" class="btn btn-secondary gate-btn" data-again>Use a different email</button>` : `
-            <h1>Sign in to Proof</h1>
-            ${Cloud.emailSignIn ? `<p>New here? Open the invite link your teammate sent you. Already on a team? We’ll email you a sign-in link.</p>
-            <form class="gate-form" novalidate>
-              <label class="sr-only" for="gate-email">Email</label>
-              <input class="input" id="gate-email" type="email" autocomplete="email" placeholder="you@studio.com" required>
-              <p class="gate-err" role="alert" ${o.error ? '' : 'hidden'}>${esc(o.error || '')}</p>
-              <button type="submit" class="btn btn-primary gate-btn">Email me a sign-in link</button>
-            </form>` : `<p>Proof signs you in with a private link, no password.</p>
-            ${o.error ? `<p class="gate-err" role="alert">${esc(o.error)}</p>` : ''}
-            <ul class="gate-steps">
-              <li>${icon('envelope', 17)}<span><b>New to the team?</b> Open the invite link a brand admin sent you.</span></li>
-              <li>${icon('phone', 17)}<span><b>Already in on another device?</b> There, go to Account Settings › Sign in on another device and scan the code.</span></li>
-              <li>${icon('users', 17)}<span><b>Lost your link?</b> Ask a brand admin. They can make you a new one from Account Settings › Team.</span></li>
-            </ul>`}`}
+      const tip = (img, b, t) => `<li><img class="si-ic" src="img/signin/${img}.svg" width="29" height="29" alt=""><p><b>${b}</b> ${t}</p></li>`;
+      app.innerHTML = `<main class="si">
+        <img class="si-bg" src="img/signin/meadow-1440.jpg" srcset="img/signin/meadow-900.jpg 900w, img/signin/meadow-1440.jpg 1440w, img/signin/meadow-2560.jpg 2560w" sizes="max(100vw, 145vh)" alt="" fetchpriority="high" decoding="async">
+        <div class="si-col">
+          <div class="si-head">
+            <img class="si-logo" src="img/signin/proof-logo.svg" width="64" height="64" alt="Proof">
+            ${sentTo ? `
+            <div class="si-titles">
+              <h1>Check your email</h1>
+              <p class="si-sub">We sent a sign-in link to <b>${esc(sentTo)}</b>. Open it on this device to get into Proof.</p>
+            </div>
+          </div>
+          <button type="button" class="si-btn" data-again>Use a different email</button>` : Cloud.emailSignIn ? `
+            <div class="si-titles">
+              <h1>Sign in to Proof</h1>
+              <p class="si-sub">New here? Open the invite link your teammate sent you. Already on a team? We’ll email you a sign-in link.</p>
+            </div>
+          </div>
+          <form class="si-form" novalidate>
+            <label class="sr-only" for="gate-email">Email</label>
+            <input class="si-input" id="gate-email" type="email" autocomplete="email" placeholder="you@studio.com" required>
+            <p class="si-err" role="alert" ${o.error ? '' : 'hidden'}>${esc(o.error || '')}</p>
+            <button type="submit" class="si-btn">Email me a sign-in link</button>
+          </form>` : `
+            <div class="si-titles">
+              <h1>Sign in to Proof</h1>
+              <p class="si-sub">Proof signs you in with a private link, no password.</p>
+            </div>
+          </div>
+          ${o.error ? `<p class="si-err" role="alert">${esc(o.error)}</p>` : ''}
+          <ul class="si-tips">
+            ${tip('envelope', 'New to the team?', 'Open the invite link a brand admin sent you.')}
+            ${tip('device', 'Already in on another device?', 'There, go to Account Settings › Sign in on another device and scan the code.')}
+            ${tip('users', 'Lost your link?', 'Ask a brand admin. They can make you a new one from Account Settings › Team.')}
+          </ul>`}
         </div>
-        <p class="gate-foot">Proof · Email design review</p>
+        <p class="si-foot">Proof · Email Marketing System</p>
       </main>`;
       const again = app.querySelector('[data-again]');
       if (again) again.onclick = () => draw();
       const form = app.querySelector('form');
       if (!form) return;
       const input = form.querySelector('input');
-      const err = form.querySelector('.gate-err');
+      const err = form.querySelector('.si-err');
       if (!o.error) requestAnimationFrame(() => input.focus());
       o = {};
       form.addEventListener('submit', async (e) => {
