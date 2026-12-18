@@ -1688,3 +1688,10 @@ body.is-client .td-link-e { display: none; }
   .tbl { min-width: 1156px; }
   .tbl-row { grid-template-columns: 128px 140px 140px 112px 168px minmax(220px, 1.6fr) 72px 132px 44px; }
 }
+
+/* v47: comments on the campaign pop-up's phone */
+.cm-pin[hidden], .cm-region[hidden] { display: none; }
+.cm-measure { position: fixed; left: -20000px; top: 0; width: 1280px; height: 900px; opacity: 0; pointer-events: none; }
+.commenting .cmd-stage { box-shadow: inset 0 0 0 2px var(--accent); }
+.cmd-stage .pv-hint { bottom: 10px; white-space: nowrap; }
+.cmd-controls { flex-wrap: wrap; align-items: center; padding-top: 10px; }

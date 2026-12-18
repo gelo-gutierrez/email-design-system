@@ -174,3 +174,6 @@ instead of failing silently.
   link, bullets, numbers, quote, divider, table, image). The `/` menu now opens after any typed slash.
 - v45: pasting files (screenshots, copied images, files copied in Finder) into the Visual direction notes attaches them.
 - v46: Design Link. A link field under Design (campaign.designLink) and a column after Files in the To-Do table. Only http(s) web addresses are saved; anything else shows an error. Duplicated campaigns start without it.
+- v47: comments on the campaign pop-up's phone, the same threads as Preview (button or C). Each comment stores an
+  anchor (`a`, plus `a2` for areas): the part of the email and the position inside it. Pins stay on that part when copy
+  changes and show on every device. Older comments have no anchor; their device is laid out off screen to find the part.

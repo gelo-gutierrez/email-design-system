@@ -108,7 +108,7 @@ const Gmail = (() => {
     const src = ctx.source || { kind: 'copy' };
     const inv = ctx.dark && ctx.surface !== 'desktop';
     if (src.kind === 'html') return `<div class="gm-email"><iframe class="gm-frame" title="Email content" sandbox="allow-same-origin" scrolling="no" data-inv="${inv ? 1 : 0}"></iframe></div>`;
-    if (src.kind === 'images') return `<div class="gm-email${inv ? ' inv' : ''}"><div class="em-imgs">${(src.items || src.urls.map((url) => ({ url }))).map((m) => Media.tag(m.url, m.type)).join('')}</div></div>`;
+    if (src.kind === 'images') return `<div class="gm-email${inv ? ' inv' : ''}"><div class="em-imgs">${(src.items || src.urls.map((url) => ({ url }))).map((m) => Media.tag(m.url, m.type).replace(/^<(img|video)/, (t) => (m.id ? `${t} data-a="${esc(m.id)}"` : t))).join('')}</div></div>`;
     return `<div class="gm-email${inv ? ' inv' : ''}">${copyTemplate(ctx.campaign, ctx.brand, ctx.assetUrl)}</div>`;
   }
   function fillerBody(r) {

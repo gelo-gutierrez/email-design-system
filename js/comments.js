@@ -1,9 +1,70 @@
 'use strict';
 /* ==========================================================================
    Figma-style comments on the Gmail preview
-   x is stored as a fraction of the target width, y as logical px.
-   Device widths are fixed, so a pin always lands on the same element.
+   A comment is tied to the part of the email it was left on (see Anchor), so it stays on that part
+   when the copy changes, and shows on the same part on every device.
+   x (fraction of the target width) and y (logical px) are kept too, for comments without an anchor.
    ========================================================================== */
+
+/* Where a point is, as "this far across and down this part of the email".
+   k: the part; fx/fy: position inside it; tx/ty: position in the whole email, if the part is gone. */
+const Anchor = {
+  /** Turns screen rectangles into the target's own unscaled pixels. */
+  local(target) {
+    const T = target.getBoundingClientRect();
+    const s = T.width / (target.offsetWidth || 1) || 1;
+    return (r) => ({ l: (r.left - T.left) / s, t: (r.top - T.top) / s, w: r.width / s, h: r.height / s });
+  },
+  /** The parts a comment can hold on to: design images, copy blocks, inbox rows, or elements of an HTML email. */
+  parts(target) {
+    const loc = this.local(target);
+    const out = [];
+    const add = (k, el, x) => out.push(Object.assign({ k, b: loc(el.getBoundingClientRect()) }, x));
+    const text = (el) => el.textContent.trim().slice(0, 40);
+    target.querySelectorAll('.em-imgs > *').forEach((el, i) => add(`i:${i}`, el, el.dataset.a ? { id: el.dataset.a } : {}));
+    [['strip', '.em-strip'], ['logo', '.em-logo'], ['h1', '.em-hero > h1'], ['sub', '.em-hero > .em-sub'], ['btn', '.em-hero > .em-btn']].forEach(([k, q]) => { const el = target.querySelector(q); if (el) add(k, el); });
+    target.querySelectorAll('.em-body > *').forEach((el, i) => add(`b:${i}`, el, { t: text(el) }));
+    target.querySelectorAll('.em-foot > *').forEach((el, i) => add(`ft:${i}`, el));
+    target.querySelectorAll('[data-open]').forEach((el) => add(`r:${el.dataset.open}`, el));
+    const fr = target.querySelector('iframe.gm-frame');
+    if (fr) {
+      const F = loc(fr.getBoundingClientRect());
+      out.push({ k: 'f', b: F });
+      try {
+        Array.from(fr.contentDocument.body.getElementsByTagName('*')).forEach((el, i) => {
+          const r = el.getBoundingClientRect();
+          if (r.width && r.height) out.push({ k: `h:${i}`, g: el.tagName, b: { l: F.l + r.left, t: F.t + r.top, w: r.width, h: r.height } });
+        });
+      } catch (e) { /* the frame isn't ready */ }
+    }
+    return out.filter((p) => p.b.w > 0 && p.b.h > 0);
+  },
+  make(target, x, y) {
+    const a = { k: '', tx: x / (target.offsetWidth || 1), ty: y / (target.offsetHeight || 1) };
+    let best = null, score = Infinity;
+    this.parts(target).forEach((p) => {
+      const { l, t, w, h: hh } = p.b;
+      const off = Math.hypot(Math.max(l - x, 0, x - l - w), Math.max(t - y, 0, y - t - hh));
+      const s = off ? 1e9 + off : w * hh; // the smallest part under the point, or else the nearest one
+      if (s < score) { score = s; best = p; }
+    });
+    if (best) {
+      Object.assign(a, { k: best.k, fx: +((x - best.b.l) / best.b.w).toFixed(4), fy: +((y - best.b.t) / best.b.h).toFixed(4) });
+      ['id', 't', 'g'].forEach((n) => { if (best[n]) a[n] = best[n]; });
+    }
+    return a;
+  },
+  /** The point in this target, or null when that part isn't here. */
+  find(parts, a) {
+    if (!a || !a.k) return null;
+    const same = parts.find((p) => p.k === a.k);
+    let p = same;
+    if (a.id) p = parts.find((q) => q.id === a.id) || same;
+    else if (a.t) p = same && same.t === a.t ? same : parts.find((q) => q.k.startsWith('b:') && q.t === a.t) || same;
+    else if (a.g && same && same.g !== a.g) p = null;
+    return p ? { x: p.b.l + a.fx * p.b.w, y: p.b.t + a.fy * p.b.h } : null;
+  },
+};
 
 const Comments = (() => {
   const EMOJI = ['👍', '❤️', '😂', '🎉', '👀', '✅'];
@@ -14,6 +75,10 @@ const Comments = (() => {
   let draft = null;
   let threadPop = null;
   let openId = null;
+  let owner = '';                 // '' = the Preview page, 'modal' = the campaign pop-up on top of it
+  let watch = null;               // keeps pins in place while images load or the copy reflows
+  const measured = new Map();     // anchors worked out for comments saved before anchors existed
+  const measuring = new Set();
 
   const ver = (m) => (m.variant === 'B' ? 'B' : 'A');
   const abOf = (m) => { const c = Store.campaign(m.campaignId); return c && c.ab ? ` · Version ${ver(m)}` : ''; };
@@ -21,17 +86,22 @@ const Comments = (() => {
     if (!ctx) return [];
     const showResolved = Store.s.ui.showResolved;
     return Store.comments(ctx.campaignId)
-      .filter((m) => m.surface === ctx.surface && m.view === ctx.view && ver(m) === (ctx.variant || 'A') && (showResolved || !m.resolved))
+      .filter((m) => m.view === ctx.view && ver(m) === (ctx.variant || 'A') && (showResolved || !m.resolved))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   };
 
+  /** One screen at a time has the comments. The pop-up takes them over while it is open. */
+  function own(who) { detach(owner); owner = who; }
   function attach(target, c) {
+    if ((c.owner || '') !== owner) return;
+    if (watch) { watch.disconnect(); watch = null; }
     if (layer) { layer.remove(); layer = null; }
-    if (draft) cancelDraft();
+    // A redraw of the same email keeps the comment being written.
+    if (draft && !(target && ctx && ctx.campaignId === c.campaignId && ctx.view === c.view && (ctx.variant || 'A') === (c.variant || 'A'))) cancelDraft();
     ctx = Object.assign({}, c, { target });
     if (openId) {
       const m = Store.comment(openId);
-      if (!m || !target || m.surface !== ctx.surface || m.view !== ctx.view || ver(m) !== (ctx.variant || 'A') || m.campaignId !== ctx.campaignId) { if (threadPop) threadPop.close('context'); }
+      if (!m || !target || m.view !== ctx.view || ver(m) !== (ctx.variant || 'A') || m.campaignId !== ctx.campaignId) { if (threadPop) threadPop.close('context'); }
     }
     if (!target) return;
     layer = document.createElement('div');
@@ -47,8 +117,12 @@ const Comments = (() => {
       layer.querySelectorAll('.cm-region.hover').forEach((r) => r.classList.remove('hover'));
       if (p) { const r = layer.querySelector(`.cm-region[data-rid="${p.dataset.id}"]`); if (r) r.classList.add('hover'); }
     });
+    if (draft) { if (draft.region) layer.append(draft.region); layer.append(draft.pin); }
     renderPins();
-    setMode(!!ctx.mode);
+    setMode(!!ctx.mode, true);
+    watch = new ResizeObserver(() => place());
+    watch.observe(target);
+    if (draft) requestAnimationFrame(() => draft && draft.pop.reposition());
     if (threadPop) requestAnimationFrame(() => threadPop && threadPop.reposition());
   }
 
@@ -62,20 +136,92 @@ const Comments = (() => {
         const r = document.createElement('div');
         r.className = `cm-region${m.id === openId ? ' show' : ''}${m.resolved ? ' resolved' : ''}`;
         r.dataset.rid = m.id;
-        r.style.cssText = `left:${m.x * 100}%;top:${m.y}px;width:${m.w * 100}%;height:${m.h}px`;
         frag.append(r);
       }
       const count = m.replies.length ? `<span class="cm-pin-n">${m.replies.length + 1}</span>` : '';
-      frag.append(h(`<button type="button" class="cm-pin${m.resolved ? ' resolved' : ''}${m.id === openId ? ' open' : ''}" data-id="${m.id}" style="left:${m.x * 100}%;top:${m.y}px" aria-label="Comment by ${esc(u.name)}"><span class="cm-pin-b">${avatar(u, 22, { max: 1 })}</span>${count}</button>`));
+      frag.append(h(`<button type="button" class="cm-pin${m.resolved ? ' resolved' : ''}${m.id === openId ? ' open' : ''}" data-id="${m.id}" aria-label="Comment by ${esc(u.name)}"><span class="cm-pin-b">${avatar(u, 22, { max: 1 })}</span>${count}</button>`));
     });
     layer.append(frag);
+    place();
   }
 
-  function setMode(onn) {
+  /** Puts every pin and area on its part of the email. */
+  function place() {
+    if (!layer || !ctx) return;
+    const W = layer.offsetWidth, H = layer.offsetHeight;
+    if (!W || !H) return;
+    const parts = Anchor.parts(ctx.target);
+    const spot = (m) => {
+      const known = m.a ? m : measured.get(m.id);
+      const here = !m.surface || m.surface === ctx.surface;
+      const p = known && (m.a || !here) ? Anchor.find(parts, known.a) : null;
+      if (p) {
+        const q = known.a2 && Anchor.find(parts, known.a2);
+        if (q) return { x: Math.min(p.x, q.x), y: Math.min(p.y, q.y), w: Math.abs(q.x - p.x), h: Math.abs(q.y - p.y) };
+        return { x: p.x, y: p.y, w: m.w * W, h: m.h };
+      }
+      if (here) return { x: m.x * W, y: m.y, w: m.w * W, h: m.h };
+      return known ? { x: known.a.tx * W, y: known.a.ty * H, w: m.w * W, h: m.h } : null;
+    };
+    const set = (pin, region, s) => {
+      if (pin) { pin.hidden = !s; if (s) { pin.style.left = `${clamp(s.x, 0, W)}px`; pin.style.top = `${clamp(s.y, 0, H)}px`; } }
+      if (region) { region.hidden = !s; if (s) region.style.cssText = `left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px`; }
+    };
+    const missing = [];
+    visible().forEach((m) => {
+      const s = spot(m);
+      if (!s) missing.push(m);
+      set(layer.querySelector(`.cm-pin[data-id="${m.id}"]`), layer.querySelector(`.cm-region[data-rid="${m.id}"]`), s);
+    });
+    if (draft) set(draft.pin, draft.region, spot(draft.pos));
+    if (missing.length) measure(missing);
+  }
+
+  /** Older comments only know their place on the device they were left on: lay that device out off screen to find the part. */
+  function measure(list) {
+    const { campaignId, view, source } = ctx;
+    const c = Store.campaign(campaignId);
+    if (!c) return;
+    new Set(list.map((m) => m.surface)).forEach(async (surface) => {
+      const key = `${campaignId}|${surface}|${view}|${Store.variant(c)}`;
+      if (measuring.has(key)) return;
+      measuring.add(key);
+      const mine = list.filter((m) => m.surface === surface);
+      const stage = h('<div class="cm-measure" aria-hidden="true" inert></div>');
+      document.body.append(stage);
+      let dev = null, gm = null;
+      try {
+        dev = Devices.mount(stage, surface, { pad: 0 });
+        gm = Gmail.mount(dev.screen, { surface, dark: false, campaign: Store.shown(c), brand: Store.brand(c.brandId), source: source || Store.designSource(c), account: Store.me() }, { view, openId: 'campaign' });
+        const loaded = (n, ev) => new Promise((r) => { n.addEventListener(ev, r, { once: true }); n.addEventListener('error', r, { once: true }); });
+        const media = (root) => Promise.all([...root.querySelectorAll('img')].map((i) => { i.loading = 'eager'; return i.complete ? 0 : loaded(i, 'load'); }).concat([...root.querySelectorAll('video')].map((v) => (v.readyState ? 0 : loaded(v, 'loadedmetadata')))));
+        const fr = stage.querySelector('iframe.gm-frame');
+        const framed = fr && loaded(fr, 'load');
+        await Promise.race([
+          (async () => { await media(stage); if (fr) { await framed; await media(fr.contentDocument); } })(),
+          new Promise((r) => setTimeout(r, 5000)),
+        ]);
+        const t = gm.target();
+        mine.forEach((m) => {
+          const W = t.offsetWidth, x = m.x * W;
+          measured.set(m.id, { a: Anchor.make(t, x, m.y), a2: m.w > 0 && m.h > 0 ? Anchor.make(t, x + m.w * W, m.y + m.h) : null });
+        });
+      } catch (e) {
+        mine.forEach((m) => measured.set(m.id, { a: { k: '', tx: m.x, ty: 0 } }));
+      }
+      if (gm) gm.destroy();
+      if (dev) dev.destroy();
+      stage.remove();
+      measuring.delete(key);
+      place();
+    });
+  }
+
+  function setMode(onn, keep) {
     if (!ctx) return;
     ctx.mode = onn;
     if (layer) layer.classList.toggle('on', !!onn);
-    if (!onn && draft) cancelDraft();
+    if (!onn && draft && !keep) cancelDraft();
   }
 
   function local(e) {
@@ -142,17 +288,21 @@ const Comments = (() => {
   function openComposer(pos) {
     if (threadPop) threadPop.close('compose');
     const u = Store.viewer();
-    const pin = h(`<div class="cm-pin draft" style="left:${pos.x * 100}%;top:${pos.y}px"><span class="cm-pin-b">${avatar(u, 22, { max: 1 })}</span></div>`);
+    const W = layer.offsetWidth;
+    pos.a = Anchor.make(ctx.target, pos.x * W, pos.y);
+    if (pos.w > 0 && pos.h > 0) pos.a2 = Anchor.make(ctx.target, (pos.x + pos.w) * W, pos.y + pos.h);
+    const pin = h(`<div class="cm-pin draft"><span class="cm-pin-b">${avatar(u, 22, { max: 1 })}</span></div>`);
     let region = null;
     if (pos.w > 0 && pos.h > 0) {
       region = document.createElement('div');
       region.className = 'cm-region draft show';
-      region.style.cssText = `left:${pos.x * 100}%;top:${pos.y}px;width:${pos.w * 100}%;height:${pos.h}px`;
       region.innerHTML = ENDS;
       placeEnds(region, pos.fx, pos.fy);
       layer.append(region);
     }
     layer.append(pin);
+    draft = { pin, region, pos, pop: { close() {}, reposition() {} } };
+    place();
     const box = h(`<form class="cm-compose" autocomplete="off">
       <div class="cm-compose-row"><textarea rows="1" placeholder="Add a comment · @ to mention" aria-label="Comment"></textarea><button type="submit" class="cm-send" disabled aria-label="Post comment">${icon('arrowUp', 16)}</button></div>
     </form>`);
@@ -170,11 +320,11 @@ const Comments = (() => {
       const d = draft;
       draft = null;
       if (d) { d.pin.remove(); if (d.region) d.region.remove(); d.pop.close('submit'); }
-      const m = Store.addComment({ campaignId: ctx.campaignId, surface: ctx.surface, view: ctx.view, ...(ctx.variant === 'B' ? { variant: 'B' } : {}), x: pos.x, y: pos.y, w: pos.w, h: pos.h, text, mentions: Mention.ids(text, brandOf()) });
+      const m = Store.addComment({ campaignId: ctx.campaignId, surface: ctx.surface, view: ctx.view, ...(ctx.variant === 'B' ? { variant: 'B' } : {}), x: pos.x, y: pos.y, w: pos.w, h: pos.h, a: pos.a, ...(pos.a2 ? { a2: pos.a2 } : {}), text, mentions: Mention.ids(text, brandOf()) });
       requestAnimationFrame(() => { const p = layer && layer.querySelector(`.cm-pin[data-id="${m.id}"]`); if (p) p.classList.add('just'); });
     });
     const pop = Pop.open(anchorPin, box, { placement: 'right-start', offset: 12, className: 'pop-cm', onClose: () => cancelDraft(true) });
-    draft = { pin, region, pop };
+    draft.pop = pop;
     requestAnimationFrame(() => ta.focus({ preventScroll: true }));
   }
 
@@ -375,7 +525,7 @@ const Comments = (() => {
     openThread(id);
   }
   function close() { if (threadPop) threadPop.close('external'); if (draft) cancelDraft(); }
-  function detach() { close(); if (layer) layer.remove(); layer = null; ctx = null; }
+  function detach(who = '') { if (who !== owner) return; close(); if (watch) { watch.disconnect(); watch = null; } if (layer) layer.remove(); layer = null; ctx = null; }
 
   function panelItems(campaignId, filter) {
     const list = Store.comments(campaignId)
@@ -395,7 +545,7 @@ const Comments = (() => {
     }).join('');
   }
 
-  return { attach, refresh, setMode, reveal, close, detach, openThread, panelItems, get openId() { return openId; }, SURFACE, VIEW };
+  return { attach, own, refresh, setMode, reveal, close, detach, openThread, panelItems, get openId() { return openId; }, SURFACE, VIEW };
 })();
 
 /* ==========================================================================

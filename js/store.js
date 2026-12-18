@@ -240,7 +240,7 @@ const Store = {
     const html = files.filter((a) => /html/.test(a.type)).pop();
     const imgs = files.filter((a) => /^(image|video)\//.test(a.type));
     if (html) return { kind: 'html', html: Files.text(html.id), name: html.name, count: 1 };
-    if (imgs.length) return { kind: 'images', urls: imgs.map((a) => Files.url(a.id)), items: imgs.map((a) => ({ url: Files.url(a.id), type: a.type })), count: imgs.length };
+    if (imgs.length) return { kind: 'images', urls: imgs.map((a) => Files.url(a.id)), items: imgs.map((a) => ({ id: a.id, url: Files.url(a.id), type: a.type })), count: imgs.length };
     return { kind: 'copy', count: 0 };
   },
   comments(campaignId) { return this.s.comments.filter((m) => m.campaignId === campaignId); },

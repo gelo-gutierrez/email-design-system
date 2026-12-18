@@ -525,7 +525,7 @@ const CampaignModal = {
   open(date, campaignId, o = {}) {
     let curId = o.isNew ? null : (campaignId || (Store.byDate(date)[0] || {}).id || null);
     let ed = null, dev = null, gm = null;
-    let dark = false, gview = 'message';
+    let dark = false, gview = 'message', commentMode = false;
     const draftFor = (d) => ({ id: null, brandId: Store.s.activeBrandId, title: '', status: 'todo', priority: 'medium', sendDate: d, sendTime: Store.brand().sendTime || '09:00', subject: '', preheader: '', banner: '', headline: '', subheadline: '', body: '', cta: '', direction: '', ab: false, designer: '' });
     let draft = curId ? null : draftFor(date);
     const current = () => (curId ? Store.campaign(curId) : draft);
@@ -543,16 +543,19 @@ const CampaignModal = {
       <div class="cmd-body">
         <div class="cmd-left"></div>
         <div class="cmd-right">
-          <div class="cmd-stage"><button type="button" class="cmd-expand" data-expand aria-label="Full screen preview" title="Full screen">${icon('expand', 16)}</button></div>
+          <div class="cmd-stage"><button type="button" class="cmd-expand" data-expand aria-label="Full screen preview" title="Full screen">${icon('expand', 16)}</button><div class="pv-hint" aria-live="polite"><span>Click to comment, or drag to mark an area</span></div></div>
           <div class="cmd-controls">
             <div class="seg sm seg-ab" data-seg="ab" role="radiogroup" aria-label="A/B version" hidden><button type="button" class="seg-item" data-v="A" role="radio">A</button><button type="button" class="seg-item" data-v="B" role="radio">B</button></div>
             <div class="seg sm" data-seg="gview"><button type="button" class="seg-item" data-v="inbox">Inbox</button><button type="button" class="seg-item" data-v="message">Email</button></div>
             <div class="seg sm" data-seg="theme"><button type="button" class="seg-item" data-v="light" aria-label="Light mode">${icon('sun', 15)}</button><button type="button" class="seg-item" data-v="dark" aria-label="Dark mode">${icon('moon', 15)}</button></div>
+            <button type="button" class="tool-btn" data-comment aria-pressed="false" aria-label="Comment" title="Comment (C)">${icon('bubblePlus', 17)}<span>Comment</span><kbd class="tool-kbd" aria-hidden="true">C</kbd></button>
           </div>
         </div>
       </div>
     </div>`);
-    const modal = Modal.open({ content, className: 'cmodal', label: 'Campaign', onClose: () => { if (ed) ed.destroy(); if (dev) dev.destroy(); clearTimeout(savedT); App.renderView(); } });
+    Comments.own('modal'); // the comments move to this phone until the pop-up closes
+    const unsub = Store.sub((topic) => { if (topic === 'comments' || topic === 'users') Comments.refresh(); });
+    const modal = Modal.open({ content, className: 'cmodal', label: 'Campaign', onClose: () => { unsub(); document.removeEventListener('keydown', onKey, true); Comments.own(''); if (ed) ed.destroy(); if (dev) dev.destroy(); clearTimeout(savedT); App.renderView(); } });
 
     let savedT = 0;
     const flashSaved = () => {
@@ -587,6 +590,28 @@ const CampaignModal = {
       }
       return Store.campaign(curId);
     };
+    // Comments: the same threads as the Preview page, pinned on this phone.
+    const attachComments = (api) => Comments.attach(curId ? api.target() : null, {
+      owner: 'modal', campaignId: curId, surface: 'phone', view: api.st.view, variant: curId ? Store.variant(current()) : 'A', source: api.ctx.source, mode: commentMode,
+    });
+    const setCommentMode = (onn) => {
+      if (onn && !gm) { toast('Upload a design first, then leave comments on it.'); return; }
+      if (onn && !curId) { ensureCampaign(); attachComments(gm); } // a comment needs a saved campaign
+      if (onn && !gm.target()) { toast('Open the campaign email to leave comments.'); return; }
+      commentMode = onn;
+      content.querySelector('.cmd-right').classList.toggle('commenting', onn);
+      const b = content.querySelector('[data-comment]');
+      b.classList.toggle('on', onn);
+      b.setAttribute('aria-pressed', onn);
+      Comments.setMode(onn);
+    };
+    // C turns commenting on and off, unless you're typing. Esc leaves it before it closes the pop-up.
+    const onKey = (e) => {
+      if (Modal.top() !== modal || isTyping(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if ((e.key === 'c' || e.key === 'C') && !e.repeat) { e.preventDefault(); setCommentMode(!commentMode); }
+      if (e.key === 'Escape' && commentMode && !Pop.stack.length) { e.preventDefault(); e.stopImmediatePropagation(); setCommentMode(false); }
+    };
+    document.addEventListener('keydown', onKey, true);
     // No design yet: an upload zone takes the phone's place, like in Preview.
     const mountPhone = (stIn) => {
       const stage = content.querySelector('.cmd-stage');
@@ -594,6 +619,8 @@ const CampaignModal = {
       content.querySelector('.cmd-right').classList.toggle('is-empty', empty);
       if (gm) { gm.destroy(); gm = null; }
       if (empty) {
+        Comments.detach('modal');
+        if (commentMode) setCommentMode(false);
         if (dev) { dev.destroy(); dev = null; }
         const ab = curId && current().ab ? Store.variant(current()) : '';
         const old = stage.querySelector('.cmd-empty');
@@ -614,7 +641,7 @@ const CampaignModal = {
       const e0 = stage.querySelector('.cmd-empty');
       if (e0) e0.remove();
       if (!dev) dev = Devices.mount(stage, 'phone', { pad: 20, dark });
-      gm = Gmail.mount(dev.screen, Object.assign(ctxFor(), { onView: (v) => { gview = v; syncSeg(); } }), Object.assign({ view: gview }, stIn));
+      gm = Gmail.mount(dev.screen, Object.assign(ctxFor(), { onRender: attachComments, onView: (v) => { gview = v; syncSeg(); } }), Object.assign({ view: gview }, stIn));
     };
     const refresh = () => { if (isEmpty() === !!gm) mountPhone(); else if (gm) gm.update(ctxFor()); };
     const refreshPhone = debounce(refresh, 140);
@@ -657,7 +684,9 @@ const CampaignModal = {
       const abv = t.closest('[data-seg="ab"] .seg-item');
       if (abv && curId) { Store.setVariant(curId, abv.dataset.v); syncSeg(); mountPhone(gm ? { view: gm.st.view, openId: gm.st.openId } : undefined); return; }
       if (t.closest('[data-copydraft]')) { showCopy = true; mountPhone(); return; }
+      if (t.closest('[data-comment]')) { setCommentMode(!commentMode); return; }
       if (t.closest('[data-expand]') && gm && dev) {
+        if (commentMode) setCommentMode(false);
         Fullview.open({
           ctx: ctxFor(), surface: 'phone', dark, st: { view: gm.st.view, openId: gm.st.openId },
           from: () => (dev ? dev.screen.getBoundingClientRect() : null),

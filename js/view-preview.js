@@ -183,7 +183,7 @@ const PreviewView = (() => {
     const c = campaign();
     if (!c || !api) return;
     const target = api.target();
-    Comments.attach(target, { campaignId: c.id, surface: ui().device, view: api.st.view, variant: Store.variant(c), mode: commentMode, onChange: renderPanel });
+    Comments.attach(target, { campaignId: c.id, surface: ui().device, view: api.st.view, variant: Store.variant(c), source: api.ctx.source, mode: commentMode, onChange: renderPanel });
     updateHint(target);
   }
 
