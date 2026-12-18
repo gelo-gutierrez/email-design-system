@@ -86,6 +86,7 @@ const Editor = {
         <div class="ed-ver">${verHead('A')}${subjectF('subject', 'Headline')}${preF('preheader', 'Preview')}</div>
         <div class="ed-ver">${verHead('B', 'Leave blank to use A’s')}${subjectF('subjectB', 'Headline')}${preF('preheaderB', 'Preview')}</div>`
       : `${subjectF('subject', 'Headline')}${preF('preheader', 'Preview')}`);
+    const linkId = uid('dl');
     const el = h(`<div class="ed">
       <textarea class="ed-title" data-f="title" rows="1" placeholder="Untitled campaign" aria-label="Campaign name">${esc(c.title || '')}</textarea>
       <div class="ed-props">
@@ -126,6 +127,11 @@ const Editor = {
       <section class="ed-sec">
         <h3 class="ed-h">Design</h3>
         <div class="ed-design">${designHTML()}</div>
+        <div class="fld ed-link">
+          <label class="fld-label" for="${linkId}">Design Link</label>
+          <span class="ed-link-box"><input class="input fld-in" id="${linkId}" data-link type="text" inputmode="url" autocapitalize="off" spellcheck="false" autocomplete="off" value="${esc(c.designLink || '')}" aria-describedby="${linkId}e"><a class="icon-btn sm ed-link-go" target="_blank" rel="noopener noreferrer" aria-label="Open design link" title="Open link" hidden>${icon('openExternal', 16)}</a></span>
+          <span class="fld-err" id="${linkId}e" role="alert" hidden></span>
+        </div>
       </section>
     </div>`);
     container.append(el);
@@ -167,6 +173,32 @@ const Editor = {
       if (cnt) { const n = e.target.value.length; cnt.textContent = `${n}/${cnt.dataset.max}`; cnt.classList.toggle('over', n > +cnt.dataset.max); }
       save({ [f]: e.target.value }, f);
     });
+    // Design Link: saved only when it is a real web address; anything else shows an error.
+    const linkIn = el.querySelector('[data-link]'), linkGo = el.querySelector('.ed-link-go'), linkErr = el.querySelector('.fld-err');
+    const linkState = (bad) => {
+      linkErr.hidden = !bad;
+      linkErr.textContent = bad ? LINK_ERROR : '';
+      linkIn.classList.toggle('bad', bad);
+      linkIn.setAttribute('aria-invalid', String(bad));
+      const url = parseLink(linkIn.value);
+      linkGo.hidden = !url;
+      if (url) linkGo.href = url; else linkGo.removeAttribute('href');
+    };
+    const commitLink = () => {
+      if (linkIn.readOnly) return;
+      const v = linkIn.value.trim(), url = parseLink(v);
+      if (v && !url) { linkState(true); return; }
+      linkIn.value = url;
+      linkState(false);
+      if (url !== (c.designLink || '')) save({ designLink: url }, 'designLink');
+    };
+    linkState(false);
+    linkIn.addEventListener('input', (e) => {
+      if (e.inputType === 'insertFromPaste') commitLink(); // a pasted link saves, or errors, right away
+      else linkState(linkIn.classList.contains('bad') && !!linkIn.value.trim() && !parseLink(linkIn.value));
+    });
+    linkIn.addEventListener('blur', commitLink);
+    linkIn.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') commitLink(); });
     el.addEventListener('keydown', (e) => { if (e.target.classList.contains('ed-title') && e.key === 'Enter') { e.preventDefault(); const n = el.querySelector('[data-f="subject"]'); if (n) n.focus(); } });
     el.addEventListener('click', (e) => {
       const p = e.target.closest('[data-p]');

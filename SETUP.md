@@ -173,3 +173,4 @@ instead of failing silently.
 - v44: a button bar along the bottom of the Body box (text style, bold, italic, underline, strikethrough,
   link, bullets, numbers, quote, divider, table, image). The `/` menu now opens after any typed slash.
 - v45: pasting files (screenshots, copied images, files copied in Finder) into the Visual direction notes attaches them.
+- v46: Design Link. A link field under Design (campaign.designLink) and a column after Files in the To-Do table. Only http(s) web addresses are saved; anything else shows an error. Duplicated campaigns start without it.

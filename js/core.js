@@ -35,6 +35,23 @@ const Media = {
     root.querySelectorAll('video[data-src]').forEach((v) => { v.muted = true; if (v.paused) v.play().catch(() => {}); });
   },
 };
+/* A single web address, or '' when the text isn't one. "frame.io/x" becomes "https://frame.io/x". */
+const parseLink = (raw) => {
+  let v = String(raw || '').trim();
+  if (!v || /\s/.test(v)) return '';
+  if (!/^https?:\/\//i.test(v)) {
+    if (!/^[a-z0-9]/i.test(v) || /^[a-z][a-z\d+-]*:/i.test(v)) return ''; // javascript:, mailto:, file: …
+    if (/^[^/?#]+\.(png|jpe?g|gif|svg|webp|mp4|mov|html?|pdf|psd|ai|fig|zip)$/i.test(v)) return ''; // a file name
+    v = `https://${v}`;
+  }
+  try {
+    const u = new URL(v);
+    if (u.username || u.password) return ''; // also catches email addresses
+    return /^([a-z0-9-]+\.)+[a-z][a-z0-9-]+$/i.test(u.hostname) ? v : '';
+  } catch { return ''; }
+};
+const linkHost = (v) => { try { return new URL(v).hostname.replace(/^www\./, ''); } catch { return ''; } };
+const LINK_ERROR = 'Enter a valid link, like https://…';
 const debounce = (fn, ms) => { let t; const d = (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; d.cancel = () => clearTimeout(t); return d; };
 const isTyping = (e) => { const t = e.target; return !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)); };
 const fmtBytes = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1).replace(/\.0$/, '')} MB` : `${(n / 1073741824).toFixed(2).replace(/\.?0+$/, '')} GB`);
@@ -131,6 +148,7 @@ const ICONS = {
   table: '<rect x="3" y="4.5" width="18" height="15" rx="2.6"/><path d="M3 9.6h18M3 14.6h18M9.4 9.6v9.9"/>',
   board: '<rect x="3" y="4" width="5" height="16" rx="1.6"/><rect x="9.5" y="4" width="5" height="10.5" rx="1.6"/><rect x="16" y="4" width="5" height="13" rx="1.6"/>',
   expand: '<path d="M13.5 4.5h6v6M19.5 4.5l-7 7M10.5 19.5h-6v-6M4.5 19.5l7-7"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/>',
   openExternal: '<path d="M14 4.5h5.5V10M19.5 4.5L12 12M10 5.5H7a2.5 2.5 0 0 0-2.5 2.5v9A2.5 2.5 0 0 0 7 19.5h9a2.5 2.5 0 0 0 2.5-2.5v-3"/>',
   duplicate: '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.2"/><path d="M15.5 8.5V6.2A2.2 2.2 0 0 0 13.3 4H6.2A2.2 2.2 0 0 0 4 6.2v7.1a2.2 2.2 0 0 0 2.2 2.2h2.3"/>',
   info: '<circle cx="12" cy="12" r="8.8"/><path d="M12 11v5.3M12 7.9v.1"/>',

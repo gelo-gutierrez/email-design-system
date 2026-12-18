@@ -57,6 +57,7 @@ const TodoView = (() => {
         <div role="columnheader">${icon('user', 14)}Designer</div>
         <div role="columnheader">${icon('envelope', 14)}Headline</div>
         <div role="columnheader">${icon('paperclip', 14)}Files</div>
+        <div role="columnheader">${icon('link', 14)}Design Link</div>
         <div role="columnheader" aria-label="Actions"></div>
       </div>
       ${l.map((c) => {
@@ -70,6 +71,7 @@ const TodoView = (() => {
           <div class="td" role="cell"><button type="button" class="td-btn td-person" data-p="designer">${Designer.label(c, 20)}</button></div>
           <div class="td td-text" role="cell"><span class="td-edit${c.subject ? '' : ' ph'}" data-edit="subject" tabindex="0">${esc(c.subject || 'Empty')}</span></div>
           <div class="td td-files" role="cell">${files ? `${icon('paperclip', 14)}${files}` : '<span class="ph">—</span>'}</div>
+          <div class="td td-link" role="cell">${linkCell(c)}</div>
           <div class="td td-more" role="cell"><button type="button" class="icon-btn sm" data-more aria-label="More actions">${icon('more', 16)}</button></div>
         </div>`;
       }).join('')}
@@ -102,6 +104,43 @@ const TodoView = (() => {
         <button type="button" class="col-add" data-new-in="${s.id}">${icon('plus', 14)}New</button>
       </section>`;
     }).join('')}</div>`;
+  }
+
+  // Design Link: opens in a new tab; the pencil (or the dash, when empty) edits it in place.
+  function linkCell(c) {
+    const url = parseLink(c.designLink);
+    if (!url) return Store.canEdit(c.brandId) ? '<span class="td-edit ph" data-link-edit tabindex="0" role="button" aria-label="Add design link">—</span>' : '<span class="ph">—</span>';
+    return `<a class="td-link-a" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(url)}">${esc(linkHost(url))}</a><button type="button" class="icon-btn sm td-link-e" data-link-edit aria-label="Edit design link" title="Edit link">${icon('pencil', 14)}</button>`;
+  }
+
+  function editLink(cell) {
+    const c = Store.campaign(cell.closest('[data-id]').dataset.id);
+    const input = h(`<input class="td-input" type="text" inputmode="url" autocapitalize="off" spellcheck="false" autocomplete="off" value="${esc(c.designLink || '')}" aria-label="Design Link">`);
+    cell.replaceChildren(input);
+    input.focus();
+    input.select();
+    let done = false, closeErr = null;
+    const finish = (commit, leaving) => {
+      if (done) return;
+      const v = input.value.trim(), url = parseLink(v);
+      if (commit && v && !url) {
+        if (!input.classList.contains('bad')) closeErr = toast(LINK_ERROR);
+        input.classList.add('bad');
+        input.setAttribute('aria-invalid', 'true');
+        if (!leaving) return; // Enter: stay here to fix it
+        commit = false;       // clicked away: keep the last good link
+      }
+      done = true;
+      if (closeErr && !leaving) closeErr();
+      if (commit && url !== (c.designLink || '')) Store.updateCampaign(c.id, { designLink: url }, { silent: true });
+      cell.innerHTML = linkCell(c);
+    };
+    input.addEventListener('input', () => { input.classList.remove('bad'); input.removeAttribute('aria-invalid'); });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); finish(true); }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
+    });
+    input.addEventListener('blur', () => finish(true, true));
   }
 
   function startEdit(span) {
@@ -153,6 +192,8 @@ const TodoView = (() => {
       if (!row) return;
       const c = Store.campaign(row.dataset.id);
       if (t.closest('[data-open]')) { Peek.open(c.id); return; }
+      const le = t.closest('[data-link-edit]');
+      if (le) { editLink(le.closest('.td-link')); return; }
       const ed = t.closest('[data-edit]');
       if (ed) { startEdit(ed); return; }
       const p = t.closest('[data-p]');
@@ -180,6 +221,7 @@ const TodoView = (() => {
     });
     root.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter') return;
+      if (e.target.matches('span[data-link-edit]')) { e.preventDefault(); editLink(e.target.closest('.td-link')); return; }
       const ed = e.target.closest('[data-edit]');
       if (ed && e.target === ed) { e.preventDefault(); startEdit(ed); return; }
       const card = e.target.closest('.card');

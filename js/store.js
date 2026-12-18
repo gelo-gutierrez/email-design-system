@@ -315,7 +315,7 @@ const Store = {
   duplicateCampaign(id) {
     const c = this.campaign(id);
     if (!c || !this.guard(c.brandId)) return null;
-    const copy = Object.assign({}, c, { id: uid('c'), title: `${c.title || 'Untitled'} copy`, status: 'todo', createdAt: new Date().toISOString(), createdBy: this.meId });
+    const copy = Object.assign({}, c, { id: uid('c'), title: `${c.title || 'Untitled'} copy`, status: 'todo', designLink: '', createdAt: new Date().toISOString(), createdBy: this.meId });
     this.s.campaigns.push(copy);
     this.log('task', { brandId: copy.brandId, campaignId: copy.id });
     this.commit('campaigns');
